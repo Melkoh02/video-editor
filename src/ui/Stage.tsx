@@ -1,11 +1,13 @@
 import { Plus } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { calm, SPRING } from '../editor/motion'
 import { pickFiles } from '../editor/project'
 import { ASPECTS, edit, select, useEditor, useSelected } from '../editor/store'
 import { clipRect, drawPicture, loadTextFont, type Size } from '../editor/picture'
 import { isActive, isPicture, visibleTime, withBlends, type Clip, type PictureClip } from '../editor/timeline'
 import { onFrame, previewFrame } from '../media/preview'
 import { drag, dragKey } from './drag'
+import { shown, useReframe } from './reframe'
 import { useSize } from './useSize'
 
 /** The picture, with the selected clip's frame over it. */
@@ -29,20 +31,27 @@ export function Stage() {
       const { clips, sources, time: playhead } = useEditor.getState()
       const time = visibleTime(clips, playhead)
       ctx.setTransform(density, 0, 0, density, 0, 0)
-      drawPicture(ctx, withBlends(clips), sources, time, size, (clip) => previewFrame(clip, time))
+      drawPicture(ctx, withBlends(clips.map((clip) => shown(clip))), sources, time, size, (clip) => previewFrame(clip, time))
     }
     draw()
     // Text is measured and drawn with the web font once it arrives.
     let live = true
     loadTextFont().then(() => live && draw())
     const unsubscribe = useEditor.subscribe(draw)
+    const stopFlight = useReframe.subscribe(draw)
     const stopFrames = onFrame(draw)
     return () => {
       live = false
       unsubscribe()
+      stopFlight()
       stopFrames()
     }
   }, [width, ratio, empty])
+
+  // A picture that appears, or takes another shape, settles into place.
+  useEffect(() => {
+    if (!calm()) canvas.current?.parentElement!.animate([{ opacity: 0.3, scale: 0.96 }, { opacity: 1, scale: 1 }], { duration: 340, easing: SPRING })
+  }, [ratio, empty])
 
   return (
     <main className="stage" ref={area}>
@@ -114,6 +123,7 @@ function dragSize(event: PointerEvent, clip: PictureClip, centre: { x: number; y
 function Selection({ frame }: { frame: Size }) {
   const clip = useSelected()
   const sources = useEditor((s) => s.sources)
+  const flight = useReframe()
   const visible = useEditor((s) => !!clip && isActive(clip, visibleTime(s.clips, s.time)))
   const box = useRef<HTMLDivElement>(null)
   const [, fontReady] = useState(false)
@@ -121,9 +131,10 @@ function Selection({ frame }: { frame: Size }) {
     loadTextFont().then(() => fontReady(true))
   }, [])
   if (!clip || !isPicture(clip) || !visible) return null
-  const rect = clipRect(clip, sources, frame)
+  const rect = clipRect(shown(clip, flight), sources, frame)
   return (
     <div
+      key={clip.id}
       ref={box}
       className="selection"
       style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}

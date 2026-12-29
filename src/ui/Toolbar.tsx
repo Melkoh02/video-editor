@@ -9,6 +9,7 @@ import {
 import { Choice, Slider } from './controls'
 import { formatTime } from './format'
 import { Menu } from './Menu'
+import { reframe } from './reframe'
 import { Zoom } from './Zoom'
 
 export function Transport() {
@@ -156,7 +157,7 @@ function FramingMenu({ clip }: { clip?: PixelClip }) {
       <Choice
         label="Framing"
         value={current}
-        onChange={(value) => clip && update(clip.id, FRAMINGS[value], `framing-${value}`)}
+        onChange={(value) => clip && reframe(clip, FRAMINGS[value], `framing-${value}`)}
         options={(['fit', 'fill', 'corner'] as const).map((value) => ({ value, label: names[value] }))}
       />
       <Slider

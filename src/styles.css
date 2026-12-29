@@ -11,6 +11,10 @@
   --line: #333;
   --ink: #f2f2f2;
   --quiet: #a6a6a6;
+  /* Pass the goal a little and come back. --spring is SPRING in motion.ts. */
+  --spring: cubic-bezier(.3, 1.45, .5, 1);
+  --soft-spring: cubic-bezier(.25, 1.18, .4, 1);
+  --out: cubic-bezier(.2, .8, .2, 1);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -205,7 +209,7 @@ svg { width: 18px; height: 18px; stroke-width: 1.75; flex: none; }
 .header .panel { bottom: auto; top: calc(100% + 8px); }
 .panel h2 { margin: 0; font-size: 14px; font-weight: 600; }
 .panel p { margin: 0; color: #bdbdbd; }
-.choice { display: flex; padding: 3px; border-radius: 9px; background: var(--ground); }
+.choice { position: relative; isolation: isolate; display: flex; padding: 3px; border-radius: 9px; background: var(--ground); }
 .choice button {
   flex: 1;
   min-height: 34px;
@@ -218,9 +222,11 @@ svg { width: 18px; height: 18px; stroke-width: 1.75; flex: none; }
   color: #c4c4c4;
 }
 .choice button:has(.shape) { height: 58px; grid-template-rows: 20px auto; }
-.choice button[aria-pressed='true'] { background: #454545; color: #fff; }
-.choice:has(:nth-child(5)) { flex-wrap: wrap; }
-.choice:has(:nth-child(5)) button { flex-basis: 30%; }
+.choice button[aria-pressed='true'] { color: #fff; }
+.glide { position: absolute; z-index: -1; top: 0; left: 0; border-radius: 6px; background: #454545; opacity: 0; pointer-events: none; }
+.glide[data-on='true'] { opacity: 1; }
+.choice:has(button:nth-of-type(5)) { flex-wrap: wrap; }
+.choice:has(button:nth-of-type(5)) button { flex-basis: 30%; }
 .slider { display: grid; grid-template-columns: 1fr auto; gap: 4px; }
 .slider input { grid-column: 1 / -1; }
 .slider output { font-variant-numeric: tabular-nums; color: #bdbdbd; }
@@ -257,6 +263,8 @@ progress::-moz-progress-bar { background: #fff; }
 .help kbd { min-width: 26px; padding: 2px 7px; border-radius: 5px; background: var(--ground); font: inherit; font-size: 13px; text-align: center; }
 
 /* Timeline */
+/* A clip that glides in from past the end must not add scrollbars. */
+.lanes { overflow-x: clip; }
 .timeline {
   grid-area: timeline;
   height: clamp(max(252px, 31dvh), var(--needed), 45dvh);
@@ -339,9 +347,10 @@ progress::-moz-progress-bar { background: #fff; }
   .actions .menu { flex: none; }
   .panel, .header .panel, .panel[data-align='right'] {
     position: fixed;
-    inset: auto 0 0;
+    /* A little of it stays below the edge, or a gap would show as it springs up. */
+    inset: auto 0 -60px;
     width: auto;
-    padding: 18px 16px calc(18px + var(--safe-bottom));
+    padding: 18px 16px calc(78px + var(--safe-bottom));
     border-radius: 16px 16px 0 0;
   }
   .choice button { min-height: 42px; }
@@ -390,3 +399,79 @@ progress::-moz-progress-bar { background: #fff; }
 @media (min-width: 1060px) and (max-width: 1279px) {
   .actions > .tool > span { display: none; }
 }
+
+/*
+ * Motion. Short, and mostly on the controls. The timeline's own is in slide.ts.
+ * None of it runs when the device asks for less.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .tool, .primary, .wide, .play, .choice button, .swatches button, .name, .gap, .projects-list button {
+    transition: background-color .14s, color .14s, box-shadow .16s, scale .28s var(--spring);
+  }
+  :is(.tool, .primary:not(.wide), .play, .swatches button):active:not(:disabled) { scale: .92; transition-duration: .08s; }
+  .wide:active:not(:disabled) { scale: .98; transition-duration: .08s; }
+  .tool svg { transition: rotate .4s var(--spring); }
+  .glide { transition: translate .3s var(--spring), width .3s var(--out), height .3s var(--out); }
+  .tool .shape { transition: width .3s var(--spring), height .3s var(--spring); }
+
+  /* Icons that do a little of what their button does. */
+  .play svg { animation: pop .34s var(--out); }
+  .projects[aria-expanded='true'] svg { rotate: 180deg; }
+  .undo:active:not(:disabled) svg { rotate: -40deg; }
+  .redo:active:not(:disabled) svg { rotate: 40deg; }
+  .empty svg { transition: rotate .5s var(--spring); }
+  @media (hover: hover) {
+    .swatches button:hover { z-index: 1; scale: 1.12; }
+    .empty:hover svg { rotate: 90deg; }
+  }
+  input[type='range']::-webkit-slider-thumb { transition: scale .25s var(--spring); }
+  input[type='range']:hover::-webkit-slider-thumb { scale: 1.12; }
+  input[type='range']:active::-webkit-slider-thumb { scale: 1.3; }
+  progress::-webkit-progress-value { transition: width .3s var(--out); }
+
+  .panel { transform-origin: 16px 100%; animation: open .24s var(--spring); }
+  .header .panel { transform-origin: 16px 0; }
+  .header .panel[data-align='right'] { transform-origin: calc(100% - 24px) 0; }
+  .panel[data-closing='true'], .header .panel[data-closing='true'] { animation: close .14s ease-in forwards; }
+  .notice p { animation: drop .45s var(--spring); }
+  .notice p[data-closing='true'] { animation: lift .14s ease-in forwards; }
+  /* Only for what takes long enough to wonder about. */
+  .notice .busy { animation: appear .2s .15s backwards; }
+  .projects-list { animation: appear .2s; }
+  .projects-list .deleting > * { animation: rise .2s var(--out) backwards; }
+  .empty > * { animation: rise .5s var(--out) backwards; }
+  .empty > :last-child { animation-delay: .08s; }
+  .help[open] { animation: open .28s var(--spring); }
+  .help[open]::backdrop { animation: appear .2s; }
+
+  .selection { animation: appear .16s; }
+  .selection i { animation: pop-in .36s var(--spring) backwards; }
+  .clip::after { transition: box-shadow .14s; }
+  .clip[aria-pressed='true'] .trim { animation: grip .26s var(--spring); }
+  .trim[data-edge='start'] { transform-origin: 0 50%; }
+  .trim[data-edge='end'] { transform-origin: 100% 50%; }
+  .gap { animation: appear .2s .12s backwards; }
+  .snap { animation: snap .14s var(--out); }
+  .playhead i { transform-origin: 50% 0; transition: scale .25s var(--spring); }
+  .playhead i:active { scale: 1.25; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 1059px) {
+  .panel, .header .panel { animation: slide-up .36s var(--soft-spring); }
+  .panel[data-closing='true'], .header .panel[data-closing='true'] { animation: slide-down .2s ease-in forwards; }
+}
+/* On a phone the tools change with what is selected. */
+@media (prefers-reduced-motion: no-preference) and (max-width: 600px) {
+  .actions .tool { animation: rise .22s var(--out) backwards; }
+}
+@keyframes open { from { opacity: 0; transform: scale(.94) } }
+@keyframes close { to { opacity: 0; transform: scale(.97) } }
+@keyframes appear { from { opacity: 0 } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px) } }
+@keyframes drop { from { opacity: 0; transform: translateY(-16px) scale(.95) } }
+@keyframes lift { to { opacity: 0; transform: translateY(-8px) } }
+@keyframes slide-up { from { transform: translateY(100%) } }
+@keyframes slide-down { to { transform: translateY(100%) } }
+@keyframes pop { 0% { transform: scale(.7) } 45% { transform: scale(1.16) } 75% { transform: scale(.96) } }
+@keyframes pop-in { from { scale: 0 } }
+@keyframes grip { from { transform: scaleX(0) } }
+@keyframes snap { from { opacity: 0; transform: scaleY(.6) } }
