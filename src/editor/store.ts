@@ -12,6 +12,7 @@ export const MAX_ZOOM = 200
 type Doc = { clips: Clip[]; aspect: Aspect }
 
 type State = Doc & {
+  projectId: string
   name: string
   sources: Record<string, Source>
   selectedId: string | null
@@ -29,6 +30,7 @@ type State = Doc & {
 }
 
 export const useEditor = create<State>(() => ({
+  projectId: crypto.randomUUID(),
   name: 'Untitled',
   sources: {},
   clips: [],
@@ -86,10 +88,9 @@ export const setAspect = (aspect: Aspect) => edit({ aspect })
 export const rename = (name: string) => set({ name })
 export const notify = (notice: string | null) => set({ notice })
 
-/** Remove every clip. It is one edit, so undo brings the project back. */
-export function startOver() {
-  edit({ clips: [] })
-  set({ selectedId: null, time: 0, playing: false, name: 'Untitled', notice: 'Project cleared. Undo brings the clips back.' })
+/** Show another project, with a fresh undo history. */
+export function showProject(project: Doc & Pick<State, 'projectId' | 'name' | 'sources'>) {
+  set({ ...project, selectedId: null, time: 0, playing: false, zoom: null, past: [], future: [], editKey: null, notice: null })
 }
 
 export function seek(time: number) {

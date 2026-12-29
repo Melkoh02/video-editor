@@ -1,10 +1,11 @@
-import { Redo2, Undo2 } from 'lucide-react'
-import { ASPECTS, redo, rename, setAspect, startOver, undo, useEditor, type Aspect } from '../editor/store'
+import { ChevronDown, Redo2, Undo2 } from 'lucide-react'
+import { ASPECTS, redo, rename, setAspect, undo, useEditor, type Aspect } from '../editor/store'
 import { install, useInstall } from '../install'
 import { Choice } from './controls'
 import { toggleHelp } from './help'
 import { ExportMenu } from './ExportMenu'
 import { Menu } from './Menu'
+import { Projects } from './Projects'
 
 function AspectShape({ aspect }: { aspect: Aspect }) {
   const ratio = ASPECTS[aspect]
@@ -15,7 +16,6 @@ function AspectShape({ aspect }: { aspect: Aspect }) {
 export function Header() {
   const name = useEditor((s) => s.name)
   const aspect = useEditor((s) => s.aspect)
-  const empty = useEditor((s) => s.clips.length === 0)
   const canInstall = useInstall((s) => !!s.prompt)
   const canUndo = useEditor((s) => s.past.length > 0)
   const canRedo = useEditor((s) => s.future.length > 0)
@@ -29,13 +29,17 @@ export function Header() {
         onChange={(event) => rename(event.target.value)}
         onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
       />
+      <Menu label="Projects" className="tool projects" trigger={<ChevronDown />}>
+        {(close) => <Projects close={close} />}
+      </Menu>
+      <span className="push" />
       <button type="button" className="tool" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}>
         <Undo2 />
       </button>
       <button type="button" className="tool" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}>
         <Redo2 />
       </button>
-      <Menu label="Project" align="right" trigger={<><AspectShape aspect={aspect} /><b>{aspect}</b></>}>
+      <Menu label="Settings" align="right" trigger={<><AspectShape aspect={aspect} /><b>{aspect}</b></>}>
         <Choice
           label="Picture shape"
           value={aspect}
@@ -45,7 +49,6 @@ export function Header() {
             label: <><AspectShape aspect={value} />{value}</>,
           }))}
         />
-        <button type="button" className="wide" disabled={empty} onClick={startOver}>Start a new project</button>
         <button type="button" className="wide with-keyboard" onClick={toggleHelp}>Keyboard shortcuts</button>
         {canInstall && <button type="button" className="wide" onClick={install}>Install as an app</button>}
       </Menu>
