@@ -1,5 +1,5 @@
 import { pause, useEditor } from '../editor/store'
-import { endOf, isActive, isPlayed, totalDuration, visibleTime, type Clip, type PixelClip, type PlayedClip, type VideoClip } from '../editor/timeline'
+import { endOf, isActive, isPlayed, totalDuration, visibleTime, withBlends, type Clip, type PixelClip, type PlayedClip, type VideoClip } from '../editor/timeline'
 import { thumbAt } from './analysis'
 import { clipSound, frameSink, mediaOf, sourceTime } from './library'
 import { RATE } from './sound'
@@ -44,8 +44,9 @@ async function showStill() {
   looking = true
   while (lookAgain) {
     lookAgain = false
-    const { clips, sources, time: playhead, playing } = useEditor.getState()
+    const { clips: timeline, sources, time: playhead, playing } = useEditor.getState()
     if (playing) break
+    const clips = withBlends(timeline)
     const time = visibleTime(clips, playhead)
     const ids = new Set(clips.map((c) => c.id))
     for (const id of frames.keys()) if (!ids.has(id)) forget(id)
@@ -85,7 +86,8 @@ let ticking = false
 const loudnessOf = (clip: PlayedClip) => (clip.muted ? 0 : clip.volume)
 
 function play(): Playback {
-  const { clips, sources, time: from } = useEditor.getState()
+  const { clips: timeline, sources, time: from } = useEditor.getState()
+  const clips = withBlends(timeline)
   const played = clips.filter(isPlayed).filter((c) => endOf(c) > from && mediaOf(c.sourceId))
   const end = totalDuration(clips)
   context ??= new AudioContext({ sampleRate: RATE, latencyHint: 'balanced' })
@@ -200,7 +202,7 @@ function play(): Playback {
 
 /** Everything that decides what is decoded when. Volume and framing are applied live instead. */
 const scheduleOf = (clips: Clip[]) =>
-  clips.map((c) => (isPlayed(c) ? [c.id, c.start, c.duration, c.offset, c.speed, c.fadeIn, c.fadeOut].join() : `${endOf(c)}`)).join('|')
+  withBlends(clips).map((c) => (isPlayed(c) ? [c.id, c.start, c.duration, c.offset, c.speed, c.fadeIn, c.fadeOut].join() : `${endOf(c)}`)).join('|')
 
 /** Connect the preview to the editor's state. Returns a function that disconnects it. */
 export function startPreview() {

@@ -167,6 +167,10 @@ export function setSpeed(id: string, speed: number) {
   edit({ clips: timeline.setSpeed(get().clips, id, speed) }, `speed:${id}`)
 }
 
+export function setFade(id: string, kind: 'fadeIn' | 'fadeOut' | 'blend', seconds: number) {
+  edit({ clips: timeline.setFade(get().clips, id, kind, seconds) }, `${kind}:${id}`)
+}
+
 type AnyChange = Partial<VideoClip> | Partial<AudioClip> | Partial<ImageClip> | Partial<TextClip>
 
 /** Change a clip's settings. Changes with the same key in a row undo as one. */
