@@ -2,6 +2,26 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-29
+
+An editor you can install, with several projects.
+
+### Added
+
+- Install the editor as an app. Once opened, it also works without a connection
+- Several projects, listed under the arrow next to the project's name, to open, start or delete
+- Blend one clip into the next, picture and sound together, from the Fade menu
+- "Quieter under other sound" in a sound clip's Volume menu, which lowers music while something else can be heard
+
+### Changed
+
+- Starting a new project keeps the previous one instead of clearing it
+- Projects are stored in a new way. The one you had is kept, but close other tabs that still have the old version open
+
+### Fixed
+
+- A long project name no longer squeezes the buttons beside it on a phone
+
 ## [1.1.0] - 2026-12-29
 
 Music, photos and fades, and quicker trimming.
@@ -45,5 +65,6 @@ A complete rebuild as a small, focused editor.
 
 - The previous interface and engine, including keyframes, transitions, colour effects and image or audio clips. Projects saved in the old version don't open in this one.
 
+[1.2.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.0.0
