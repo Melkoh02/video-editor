@@ -1,5 +1,5 @@
 import { pause, useEditor } from '../editor/store'
-import { endOf, isActive, totalDuration, visibleTime, type Clip, type VideoClip } from '../editor/timeline'
+import { endOf, isActive, isPlayed, totalDuration, visibleTime, type Clip, type PixelClip, type PlayedClip, type VideoClip } from '../editor/timeline'
 import { thumbAt } from './analysis'
 import { clipSound, frameSink, mediaOf, sourceTime } from './library'
 import { RATE } from './sound'
@@ -14,8 +14,8 @@ const frames = new Map<string, CanvasImageSource>()
 const listeners = new Set<() => void>()
 
 /** The picture to draw for a clip: its decoded frame, or a thumbnail until that arrives. */
-export const previewFrame = (clip: VideoClip, time: number) =>
-  frames.get(clip.id) ?? thumbAt(clip.sourceId, sourceTime(clip, time))
+export const previewFrame = (clip: PixelClip, time: number) =>
+  clip.kind === 'image' ? mediaOf(clip.sourceId)?.image ?? undefined : frames.get(clip.id) ?? thumbAt(clip.sourceId, sourceTime(clip, time))
 
 export function onFrame(listener: () => void) {
   listeners.add(listener)
@@ -82,11 +82,11 @@ type Playback = { stop: () => void; setVolumes: (clips: Clip[]) => void }
 let playback: Playback | null = null
 let ticking = false
 
-const loudnessOf = (clip: VideoClip) => (clip.muted ? 0 : clip.volume)
+const loudnessOf = (clip: PlayedClip) => (clip.muted ? 0 : clip.volume)
 
 function play(): Playback {
   const { clips, sources, time: from } = useEditor.getState()
-  const videos = videosOf(clips).filter((c) => endOf(c) > from && mediaOf(c.sourceId))
+  const played = clips.filter(isPlayed).filter((c) => endOf(c) > from && mediaOf(c.sourceId))
   const end = totalDuration(clips)
   context ??= new AudioContext({ sampleRate: RATE, latencyHint: 'balanced' })
   const audio = context
@@ -104,7 +104,7 @@ function play(): Playback {
   const gains = new Map<string, GainNode>()
   const nodes = new Set<AudioBufferSourceNode>()
 
-  const playSound = async (clip: VideoClip, ready: () => void) => {
+  const playSound = async (clip: PlayedClip, ready: () => void) => {
     const media = mediaOf(clip.sourceId)!
     if (!media.audio) return
     const gain = new GainNode(audio, { gain: loudnessOf(clip) })
@@ -136,7 +136,8 @@ function play(): Playback {
     }
   }
 
-  const playPicture = async (clip: VideoClip, ready: () => void) => {
+  const playPicture = async (clip: PlayedClip, ready: () => void) => {
+    if (clip.kind !== 'video') return
     const media = mediaOf(clip.sourceId)!
     await waitUntil(clip.start - 0.7)
     if (stopped) return
@@ -153,7 +154,7 @@ function play(): Playback {
 
   // Start the clock once everything under the playhead has something to show.
   const waits: Promise<unknown>[] = []
-  for (const clip of videos) {
+  for (const clip of played) {
     for (const part of [playSound, playPicture]) {
       const run = new Promise<void>((ready) => {
         part(clip, ready)
@@ -192,14 +193,14 @@ function play(): Playback {
       shown.clear()
     },
     setVolumes(current) {
-      for (const clip of videosOf(current)) gains.get(clip.id)?.gain.setTargetAtTime(loudnessOf(clip), audio.currentTime, 0.02)
+      for (const clip of current.filter(isPlayed)) gains.get(clip.id)?.gain.setTargetAtTime(loudnessOf(clip), audio.currentTime, 0.02)
     },
   }
 }
 
 /** Everything that decides what is decoded when. Volume and framing are applied live instead. */
 const scheduleOf = (clips: Clip[]) =>
-  clips.map((c) => (c.kind === 'video' ? [c.id, c.start, c.duration, c.offset, c.speed].join() : `${endOf(c)}`)).join('|')
+  clips.map((c) => (isPlayed(c) ? [c.id, c.start, c.duration, c.offset, c.speed, c.fadeIn, c.fadeOut].join() : `${endOf(c)}`)).join('|')
 
 /** Connect the preview to the editor's state. Returns a function that disconnects it. */
 export function startPreview() {

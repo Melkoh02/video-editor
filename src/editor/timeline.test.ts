@@ -3,21 +3,28 @@ import {
   closeGap,
   dropEmptyTracks,
   duplicateClip,
+  fadeLevel,
   findGaps,
   freeTrack,
   moveClip,
+  rippleDelete,
+  separateSound,
   setSpeed,
   splitClip,
   splitTarget,
   trimClip,
   visibleTime,
+  type AudioClip,
   type Clip,
   type VideoClip,
 } from './timeline'
 
 const video = (id: string, start: number, duration: number, extra: Partial<VideoClip> = {}): VideoClip => ({
   id, kind: 'video', sourceId: 's', track: 0, start, duration, offset: 0, speed: 1,
-  volume: 1, muted: false, fit: 'fit', scale: 1, x: 0, y: 0, ...extra,
+  volume: 1, muted: false, fit: 'fit', scale: 1, x: 0, y: 0, turns: 0, flipped: false, fadeIn: 0, fadeOut: 0, ...extra,
+})
+const audio = (id: string, start: number, duration: number, sourceId = 'music'): AudioClip => ({
+  id, kind: 'audio', sourceId, track: -1, start, duration, offset: 0, speed: 1, volume: 1, muted: false, fadeIn: 0, fadeOut: 0,
 })
 const layout = (clips: Clip[]) =>
   Object.fromEntries(clips.map((c) => [c.id, [c.track, c.start, c.duration]]))
@@ -96,4 +103,47 @@ it('keeps the last frame in view at the end', () => {
 it('finds and tidies layers', () => {
   expect(freeTrack(row, 1, 2, 0)).toBe(1)
   expect(dropEmptyTracks([video('a', 0, 1), video('b', 0, 1, { track: 3 })])[1].track).toBe(1)
+})
+
+describe('what sits over a clip follows it', () => {
+  const over = video('t', 6.5, 1, { track: 1 })
+  it('when the clip is reordered, sped up or pushed', () => {
+    const clips = [...row, over]
+    expect(layout(moveClip(clips, 'c', 0, 0, 1)).t).toEqual([1, 0.5, 1])
+    expect(layout(setSpeed(clips, 'a', 2)).t).toEqual([1, 4.5, 1])
+    expect(layout(duplicateClip(clips, 'b', 'n')).t).toEqual([1, 8.5, 1])
+  })
+  it('but moving the overlay itself moves nothing else', () => {
+    const clips = [...row, over]
+    expect(layout(moveClip(clips, 't', 1, 1, 1.5))).toEqual({ ...layout(row), t: [1, 1, 1] })
+  })
+  it('and music stays put, while separated sound goes along', () => {
+    const clips = [...row, audio('m', 6, 3), { ...audio('own', 6, 4, 's'), track: -2 }]
+    const moved = layout(moveClip(clips, 'c', 0, 0, 1))
+    expect(moved.m).toEqual([-1, 6, 3])
+    expect(moved.own).toEqual([-2, 0, 4])
+  })
+})
+
+it('ripple delete closes the space', () => {
+  const clips = [...row, video('t', 6.5, 1, { track: 1 })]
+  expect(layout(rippleDelete(clips, 'b'))).toEqual({ a: [0, 0, 4], c: [0, 4, 4], t: [1, 4.5, 1] })
+})
+
+it('separates sound into a free layer below', () => {
+  const clips = separateSound([video('a', 1, 4, { offset: 2, speed: 2 }), audio('m', 0, 9)], 'a', 'n')
+  expect(clips[0]).toMatchObject({ muted: true })
+  expect(clips[2]).toMatchObject({ kind: 'audio', track: -2, start: 1, duration: 4, offset: 2, speed: 2, muted: false })
+})
+
+it('fades rise and fall, and a split keeps only the outer ones', () => {
+  const clip = video('a', 2, 4, { fadeIn: 1, fadeOut: 2 })
+  expect([2, 2.5, 3.5, 5, 6].map((t) => fadeLevel(clip, t))).toEqual([0, 0.5, 1, 0.5, 0])
+  const [left, right] = splitClip([clip], 'a', 4, 'n')
+  expect([left.fadeIn, left.fadeOut, right.fadeIn, right.fadeOut]).toEqual([1, 0, 0, 2])
+})
+
+it('tidies sound layers apart from picture layers', () => {
+  const clips = dropEmptyTracks([video('a', 0, 1, { track: 2 }), { ...audio('m', 0, 1), track: -3 }])
+  expect(clips.map((c) => c.track)).toEqual([0, -1])
 })

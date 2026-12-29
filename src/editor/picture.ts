@@ -1,4 +1,4 @@
-import { isActive, type Clip, type Source, type TextClip, type VideoClip } from './timeline'
+import { type Clip, fadeLevel, isActive, isPicture, type PictureClip, type PixelClip, type Source, type TextClip } from './timeline'
 
 export type Size = { width: number; height: number }
 export type Rect = Size & { x: number; y: number }
@@ -8,14 +8,16 @@ const LINE_HEIGHT = 1.12
 
 export const loadTextFont = () => document.fonts.load(`700 20px ${FONT}`).catch(() => [])
 
-const centred = (width: number, height: number, clip: Clip, frame: Size): Rect => ({
+const centred = (width: number, height: number, clip: PictureClip, frame: Size): Rect => ({
   x: frame.width * (0.5 + clip.x) - width / 2,
   y: frame.height * (0.5 + clip.y) - height / 2,
   width,
   height,
 })
 
-function videoRect(clip: VideoClip, source: Size, frame: Size): Rect {
+/** The size a clip's picture is seen at, with quarter turns swapping its sides. */
+function pixelRect(clip: PixelClip, file: Size, frame: Size): Rect {
+  const source = clip.turns % 2 ? { width: file.height, height: file.width } : file
   const ratios = [frame.width / source.width, frame.height / source.height]
   const base = clip.fit === 'fit' ? Math.min(...ratios) : Math.max(...ratios)
   return centred(source.width * base * clip.scale, source.height * base * clip.scale, clip, frame)
@@ -37,8 +39,8 @@ function layOutText(clip: TextClip, frame: Size): { rect: Rect; size: number } {
 }
 
 /** Where a clip sits in the picture, in the same units as `frame`. */
-export function clipRect(clip: Clip, sources: Record<string, Source>, frame: Size): Rect {
-  return clip.kind === 'text' ? layOutText(clip, frame).rect : videoRect(clip, sources[clip.sourceId], frame)
+export function clipRect(clip: PictureClip, sources: Record<string, Source>, frame: Size): Rect {
+  return clip.kind === 'text' ? layOutText(clip, frame).rect : pixelRect(clip, sources[clip.sourceId], frame)
 }
 
 function drawText(ctx: CanvasRenderingContext2D, clip: TextClip, frame: Size) {
@@ -63,17 +65,30 @@ export function drawPicture(
   sources: Record<string, Source>,
   time: number,
   frame: Size,
-  frameOf: (clip: VideoClip) => CanvasImageSource | undefined,
+  frameOf: (clip: PixelClip) => CanvasImageSource | undefined,
 ) {
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, frame.width, frame.height)
-  for (const clip of clips.filter((c) => isActive(c, time)).sort((a, b) => a.track - b.track)) {
+  for (const clip of clips.filter(isPicture).filter((c) => isActive(c, time)).sort((a, b) => a.track - b.track)) {
+    ctx.globalAlpha = fadeLevel(clip, time)
     if (clip.kind === 'text') {
       drawText(ctx, clip, frame)
       continue
     }
     const image = frameOf(clip)
     const { x, y, width, height } = clipRect(clip, sources, frame)
-    if (image) ctx.drawImage(image, x, y, width, height)
+    if (!image) continue
+    if (!clip.turns && !clip.flipped) {
+      ctx.drawImage(image, x, y, width, height)
+      continue
+    }
+    const [across, down] = clip.turns % 2 ? [height, width] : [width, height]
+    ctx.save()
+    ctx.translate(x + width / 2, y + height / 2)
+    if (clip.flipped) ctx.scale(-1, 1)
+    ctx.rotate((clip.turns * Math.PI) / 2)
+    ctx.drawImage(image, -across / 2, -down / 2, across, down)
+    ctx.restore()
   }
+  ctx.globalAlpha = 1
 }

@@ -27,6 +27,10 @@ let queue: Promise<unknown> = Promise.resolve()
 
 /** One file at a time, so the preview keeps enough of the decoder. */
 export function analyse(source: Source) {
+  if (source.kind === 'image') {
+    analyses.set(source.id, { thumbs: [mediaOf(source.id)!.image!], step: 1, levels: new Float32Array() })
+    return
+  }
   const count = Math.min(MAX_THUMBS, Math.max(1, Math.ceil(source.duration)))
   const analysis: Analysis = {
     thumbs: [],
@@ -35,7 +39,7 @@ export function analyse(source: Source) {
   }
   analyses.set(source.id, analysis)
   queue = queue
-    .then(() => readThumbs(source, analysis, count))
+    .then(() => (source.kind === 'video' ? readThumbs(source, analysis, count) : undefined))
     .then(() => readLevels(source, analysis))
     .catch((error) => console.warn(`Couldn't finish reading ${source.name}`, error))
 }

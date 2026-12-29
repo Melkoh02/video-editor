@@ -34,7 +34,7 @@ svg { width: 18px; height: 18px; stroke-width: 1.75; flex: none; }
 .app {
   height: 100dvh;
   display: grid;
-  grid-template: auto minmax(0, 1fr) 56px auto / minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template: auto minmax(0, 1fr) 56px auto / minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   grid-template-areas: 'header header header' 'stage stage stage' 'actions transport zoom' 'timeline timeline timeline';
   user-select: none;
   -webkit-user-select: none;
@@ -224,10 +224,24 @@ progress::-webkit-progress-bar { background: #4a4a4a; }
 progress::-webkit-progress-value { background: #fff; }
 progress::-moz-progress-bar { background: #fff; }
 
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pair .wide { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.pair [aria-pressed='true'] { background: #555; }
+@media (pointer: coarse) { .with-keyboard { display: none; } }
+.help { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 14px; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px #3d3d3d, 0 24px 60px rgb(0 0 0 / .6); }
+.help::backdrop { background: rgb(0 0 0 / .5); }
+.help > div { padding: 14px 18px 18px; }
+.help header { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }
+.help h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.help dl { margin: 6px 0 0; }
+.help dl div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 34px; }
+.help dd { display: flex; gap: 4px; margin: 0; flex: none; }
+.help kbd { min-width: 26px; padding: 2px 7px; border-radius: 5px; background: var(--ground); font: inherit; font-size: 13px; text-align: center; }
+
 /* Timeline */
 .timeline {
   grid-area: timeline;
-  height: clamp(252px, 31dvh, 340px);
+  height: clamp(max(252px, 31dvh), var(--needed), 45dvh);
   overflow: auto;
   overscroll-behavior: contain;
   background: var(--well);
@@ -238,10 +252,9 @@ progress::-moz-progress-bar { background: #fff; }
 .ruler { overflow: clip; position: sticky; z-index: 3; top: 0; flex: none; height: 28px; background: var(--well); cursor: ew-resize; touch-action: none; }
 .ruler span { position: absolute; top: 5px; padding-left: 5px; border-left: 1px solid #4a4a4a; color: var(--quiet); font-size: 12px; line-height: 15px; font-variant-numeric: tabular-nums; }
 /* Layers stack up from the bottom, with room above to drop a clip on a new one. */
-.rows { position: relative; flex: 1; margin-bottom: 10px; min-height: calc(var(--row) * var(--tracks) + 24px); }
+.rows { position: relative; flex: 1; margin-bottom: 10px; min-height: calc(var(--rows) + 24px); }
 .clip {
   position: absolute;
-  height: calc(var(--row) - 4px);
   overflow: hidden;
   border-radius: 5px;
   background: var(--color, #e4e4e4);
@@ -250,15 +263,18 @@ progress::-moz-progress-bar { background: #fff; }
   cursor: grab;
 }
 .clip:active { cursor: grabbing; }
-.clip canvas { display: block; width: 100%; height: 40px; }
+.clip canvas { display: block; width: 100%; }
 .clip-name { display: block; height: 18px; padding: 0 7px; overflow: hidden; font-size: 12px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .clip-name b { margin-left: 6px; }
-.clip[data-kind='text'] .clip-name { height: 100%; font-size: 14px; line-height: calc(var(--row) - 4px); padding-inline: 14px; }
+.clip[data-kind='text'] .clip-name { height: 100%; font-size: 14px; line-height: var(--clip); padding-inline: 14px; }
 .clip::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .clip[aria-pressed='true'] { z-index: 1; touch-action: none; }
 .clip[aria-pressed='true']::after { box-shadow: inset 0 0 0 2.5px #fff, inset 0 0 0 3.5px rgb(0 0 0 / .5); }
-.clip[data-kind='video'][aria-pressed='true'] .clip-name { padding-left: 18px; }
+.clip[data-kind]:not([data-kind='text'])[aria-pressed='true'] .clip-name { padding-left: 18px; }
 .clip:focus-visible { outline-offset: 1px; }
+.fade { position: absolute; top: 0; bottom: 0; background: rgb(0 0 0 / .5); pointer-events: none; }
+.fade[data-edge='start'] { left: 0; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.fade[data-edge='end'] { right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%); }
 .trim { position: absolute; z-index: 1; top: 0; bottom: 0; width: min(10px, 30%); cursor: ew-resize; touch-action: none; }
 .trim[data-edge='start'] { left: 0; }
 .trim[data-edge='end'] { right: 0; }
@@ -266,8 +282,7 @@ progress::-moz-progress-bar { background: #fff; }
 .clip[aria-pressed='true'] .trim::after { content: ''; position: absolute; inset: 20px calc(50% - 1px); background: #555; }
 .gap {
   position: absolute;
-  bottom: 0;
-  height: calc(var(--row) - 4px);
+  height: var(--clip);
   padding: 0;
   overflow: hidden;
   border: 1px dashed #505050;
@@ -281,7 +296,7 @@ progress::-moz-progress-bar { background: #fff; }
 .playhead i { position: sticky; display: block; top: 0; width: 14px; height: 18px; margin-left: -6px; border-radius: 3px 3px 7px 7px; background: #fff; pointer-events: auto; cursor: ew-resize; touch-action: none; }
 
 /* Narrow: tools move to the bottom, under the thumb, and panels become sheets. */
-@media (max-width: 999px) {
+@media (max-width: 1059px) {
   .app {
     grid-template: auto minmax(0, 1fr) 56px auto auto / minmax(0, 1fr);
     grid-template-areas: 'header' 'stage' 'transport' 'timeline' 'actions';
@@ -292,7 +307,7 @@ progress::-moz-progress-bar { background: #fff; }
   .transport .time, .transport .time.total { width: auto; margin: 0; }
   .transport .total::before { content: '/ '; }
   .zoom { margin-left: auto; padding: 0; }
-  .timeline { height: clamp(150px, 32dvh, 320px); }
+  .timeline { height: clamp(max(150px, 32dvh), var(--needed), 42dvh); }
   .actions {
     justify-content: safe center;
     padding: 6px 8px calc(6px + var(--safe-bottom));
@@ -339,8 +354,19 @@ progress::-moz-progress-bar { background: #fff; }
   .actions .tool { height: 38px; flex-direction: row; width: auto; padding: 0 10px; }
 }
 /* Wide: open panels at the window's edge, beside the picture rather than over it. */
-@media (min-width: 1000px) {
+@media (min-width: 1060px) {
   .actions { position: relative; }
   .actions .menu { position: static; }
   .actions .panel { left: 12px; width: 252px; }
+}
+/* These span the toolbar's columns, so their content mustn't widen them. */
+.header, .stage, .timeline { contain: inline-size; }
+/* Keep the tools clear of the play button, so it stays centred whatever is selected. */
+@media (min-width: 1060px) {
+  .actions { gap: 0; }
+  .actions .tool { padding-inline: 7px; }
+  .actions hr { margin-inline: 4px; }
+}
+@media (min-width: 1060px) and (max-width: 1279px) {
+  .actions > .tool > span { display: none; }
 }
