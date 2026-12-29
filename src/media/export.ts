@@ -2,7 +2,7 @@ import {
   AudioBufferSource, BufferTarget, CanvasSource, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec, Mp4OutputFormat, Output,
 } from 'mediabunny'
 import { drawPicture, loadTextFont } from '../editor/picture'
-import { endOf, isActive, totalDuration, type Clip, type Source, type VideoClip } from '../editor/timeline'
+import { endOf, isActive, isPlayed, totalDuration, visibleTime, type Clip, type PlayedClip, type Source, type VideoClip } from '../editor/timeline'
 import { clipSound, frameSink, mediaOf, sourceTime } from './library'
 import { RATE, type Stereo } from './sound'
 
@@ -33,7 +33,7 @@ export async function exportVideo(job: Job): Promise<Blob> {
   const { clips, sources, width, height, fps, bitrate, signal, onProgress } = job
   const duration = totalDuration(clips)
   const total = Math.max(1, Math.round(duration * fps))
-  const audible = clips.filter((c): c is VideoClip => c.kind === 'video' && !c.muted && c.volume > 0 && !!mediaOf(c.sourceId)?.audio)
+  const audible = clips.filter(isPlayed).filter((c) => !c.muted && c.volume > 0 && !!mediaOf(c.sourceId)?.audio)
 
   const videoCodec =
     'VideoEncoder' in window && (await getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], { width, height, bitrate, frameRate: fps }))
@@ -74,7 +74,7 @@ export async function exportVideo(job: Job): Promise<Blob> {
         const next = await reader.next()
         if (next.value) frames.set(clip.id, next.value.canvas)
       }
-      drawPicture(ctx, clips, sources, time, { width, height }, (clip) => frames.get(clip.id))
+      drawPicture(ctx, clips, sources, time, { width, height }, (clip) => (clip.kind === 'image' ? mediaOf(clip.sourceId)?.image ?? undefined : frames.get(clip.id)))
       await picture.add(time, 1 / fps)
       onProgress((n + 1) / total)
     }
@@ -88,6 +88,26 @@ export async function exportVideo(job: Job): Promise<Blob> {
   return new Blob([target.buffer!], { type: 'video/mp4' })
 }
 
+/** The picture at one moment, at full size, as a PNG. */
+export async function exportFrame(clips: Clip[], sources: Record<string, Source>, playhead: number, width: number, height: number): Promise<Blob> {
+  const time = visibleTime(clips, playhead)
+  const frames = new Map<string, CanvasImageSource>()
+  for (const clip of clips) {
+    const media = clip.kind === 'video' && isActive(clip, time) && mediaOf(clip.sourceId)
+    if (!media) continue
+    const frame = await frameSink(media, sources[clip.sourceId], Infinity).getCanvas(media.origin + sourceTime(clip, time))
+    if (frame) frames.set(clip.id, frame.canvas)
+  }
+  await loadTextFont()
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  drawPicture(canvas.getContext('2d')!, clips, sources, time, { width, height }, (clip) =>
+    clip.kind === 'image' ? mediaOf(clip.sourceId)?.image ?? undefined : frames.get(clip.id),
+  )
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('No picture'))), 'image/png'))
+}
+
 /** The clip's picture for each output frame it covers, decoded in one pass. */
 function frameReader(clip: VideoClip, source: Source, first: number, total: number, fps: number) {
   const media = mediaOf(clip.sourceId)
@@ -99,14 +119,14 @@ function frameReader(clip: VideoClip, source: Source, first: number, total: numb
   return frameSink(media, source, Infinity, 2).canvasesAtTimestamps(times)
 }
 
-type Voice = { clip: VideoClip; blocks: AsyncIterator<Stereo>; block: Stereo | null; at: number }
+type Voice = { clip: PlayedClip; blocks: AsyncIterator<Stereo>; block: Stereo | null; at: number }
 
 /** Adds the clips' sound together, one second at a time. */
 class Mixer {
-  private waiting: VideoClip[]
+  private waiting: PlayedClip[]
   private voices: Voice[] = []
 
-  constructor(clips: VideoClip[]) {
+  constructor(clips: PlayedClip[]) {
     this.waiting = [...clips]
   }
 

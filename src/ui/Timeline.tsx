@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import * as editor from '../editor/store'
 import { useEditor } from '../editor/store'
-import { endOf, findGaps, moveClip, totalDuration, trackCount, trimClip, type Clip } from '../editor/timeline'
+import {
+  endOf, findGaps, isPlayed, moveClip, soundTrackCount, totalDuration, trackCount, trimClip, type Clip,
+} from '../editor/timeline'
 import { ClipPicture } from './ClipPicture'
 import { drag, dragKey } from './drag'
 import { formatTime } from './format'
@@ -10,6 +12,7 @@ import { setViewWidth } from './viewWidth'
 import { PAD, toAmount, toZoom, useZoom } from './zoomScale'
 
 const ROW = 62
+const SOUND_ROW = 42
 const SNAP = 8
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300]
 
@@ -21,6 +24,8 @@ export function Timeline() {
   const [snapAt, setSnapAt] = useState<number | null>(null)
   const duration = totalDuration(clips)
   const tracks = trackCount(clips)
+  const sounds = soundTrackCount(clips)
+  const soundHeight = sounds ? sounds * SOUND_ROW + 6 : 0
 
   useEffect(() => setViewWidth(width), [width])
   // The bottom layer is the main one: start there when they don't all fit.
@@ -29,6 +34,7 @@ export function Timeline() {
   }, [height])
   useKeepPlayheadVisible(scroller, zoom)
   useWheelZoom(scroller, zoom, fit)
+  usePinchZoom(scroller, zoom, fit)
 
   const timeAt = (clientX: number) => {
     const element = scroller.current!
@@ -86,7 +92,11 @@ export function Timeline() {
         const pointer = timeAt(move.clientX)
         const raw = pointer - grabbed
         const start = raw + snap([raw, raw + clip.duration])
-        const track = Math.min(tracks, Math.max(0, clip.track - Math.round(dy / ROW)))
+        // One layer past the last in use makes a new one.
+        const track =
+          clip.kind === 'audio'
+            ? Math.min(-1, Math.max(-sounds - 1, clip.track - Math.round(dy / SOUND_ROW)))
+            : Math.min(tracks, Math.max(0, clip.track - Math.round(dy / ROW)))
         editor.edit({ clips: moveClip(original, clip.id, track, start, pointer) }, key)
       },
     })
@@ -98,7 +108,7 @@ export function Timeline() {
     editor.select(clip.id)
     editor.pause()
     const { clips: original, sources } = useEditor.getState()
-    const limit = clip.kind === 'video' ? sources[clip.sourceId].duration : undefined
+    const limit = isPlayed(clip) ? sources[clip.sourceId].duration : undefined
     const snap = snapper(clip.id)
     const grabbed = timeAt(event.clientX) - (edge === 'start' ? clip.start : endOf(clip))
     const key = dragKey()
@@ -122,8 +132,13 @@ export function Timeline() {
   )
 
   return (
-    <section className="timeline" aria-label="Timeline" ref={scroller}>
-      <div className="lanes" style={{ width: Math.max(width, duration * zoom + PAD * 2), '--row': `${ROW}px`, '--tracks': tracks } as CSSProperties}>
+    <section
+      className="timeline"
+      aria-label="Timeline"
+      ref={scroller}
+      style={{ '--needed': `${tracks * ROW + soundHeight + 64}px` } as CSSProperties}
+    >
+      <div className="lanes" style={{ width: Math.max(width, duration * zoom + PAD * 2), '--rows': `${tracks * ROW + soundHeight}px`, '--clip': `${ROW - 4}px` } as CSSProperties}>
         <div className="ruler" onPointerDown={scrub}>
           {marks.map((time) => (
             <span key={time} style={{ left: PAD + time * zoom }}>{step < 1 ? time.toFixed(1) : formatTime(time, false)}</span>
@@ -137,7 +152,7 @@ export function Timeline() {
               className="gap"
               title="Close this gap"
               aria-label={`Close the gap at ${formatTime(gap.start)}`}
-              style={{ left: PAD + gap.start * zoom, width: (gap.end - gap.start) * zoom }}
+              style={{ left: PAD + gap.start * zoom, width: (gap.end - gap.start) * zoom, bottom: soundHeight }}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => editor.closeGap(gap)}
             >
@@ -145,7 +160,7 @@ export function Timeline() {
             </button>
           ))}
           {clips.map((clip) => (
-            <ClipBlock key={clip.id} clip={clip} zoom={zoom} onMove={startMove} onTrim={startTrim} />
+            <ClipBlock key={clip.id} clip={clip} zoom={zoom} bottom={clip.track < 0 ? (sounds + clip.track) * SOUND_ROW : soundHeight + clip.track * ROW} onMove={startMove} onTrim={startTrim} />
           ))}
         </div>
         {snapAt !== null && <i className="snap" style={{ left: PAD + snapAt * zoom }} />}
@@ -167,13 +182,14 @@ function Playhead({ zoom, onPointerDown }: { zoom: number; onPointerDown: (event
 type BlockProps = {
   clip: Clip
   zoom: number
+  bottom: number
   onMove: (event: PointerEvent, clip: Clip) => void
   onTrim: (event: PointerEvent, clip: Clip, edge: 'start' | 'end') => void
 }
 
-function ClipBlock({ clip, zoom, onMove, onTrim }: BlockProps) {
+function ClipBlock({ clip, zoom, bottom, onMove, onTrim }: BlockProps) {
   const selected = useEditor((s) => s.selectedId === clip.id)
-  const source = useEditor((s) => (clip.kind === 'video' ? s.sources[clip.sourceId] : undefined))
+  const source = useEditor((s) => (clip.kind === 'text' ? undefined : s.sources[clip.sourceId]))
   const width = clip.duration * zoom
   const name = clip.kind === 'text' ? clip.text : source!.name
   return (
@@ -187,7 +203,8 @@ function ClipBlock({ clip, zoom, onMove, onTrim }: BlockProps) {
       style={{
         left: PAD + clip.start * zoom,
         width,
-        bottom: clip.track * ROW,
+        bottom,
+        height: (clip.kind === 'audio' ? SOUND_ROW : ROW) - 4,
         '--color': source?.color,
       } as CSSProperties}
       onPointerDown={(event) => onMove(event, clip)}
@@ -195,9 +212,11 @@ function ClipBlock({ clip, zoom, onMove, onTrim }: BlockProps) {
     >
       <span className="clip-name">
         {name}
-        {clip.kind === 'video' && clip.speed !== 1 && <b>{clip.speed}×</b>}
+        {isPlayed(clip) && clip.speed !== 1 && <b>{clip.speed}×</b>}
       </span>
-      {clip.kind === 'video' && <ClipPicture clip={clip} source={source!} width={width} />}
+      {clip.kind !== 'text' && <ClipPicture clip={clip} source={source!} width={width} />}
+      {clip.fadeIn > 0 && <i className="fade" data-edge="start" style={{ width: Math.min(width, clip.fadeIn * zoom) }} />}
+      {clip.fadeOut > 0 && <i className="fade" data-edge="end" style={{ width: Math.min(width, clip.fadeOut * zoom) }} />}
       <i className="trim" data-edge="start" onPointerDown={(event) => onTrim(event, clip, 'start')} />
       <i className="trim" data-edge="end" onPointerDown={(event) => onTrim(event, clip, 'end')} />
     </div>
@@ -242,4 +261,47 @@ function useWheelZoom(scroller: RefObject<HTMLDivElement | null>, zoom: number, 
     element.addEventListener('wheel', onWheel, { passive: false })
     return () => element.removeEventListener('wheel', onWheel)
   }, [scroller, zoom, fit])
+}
+
+/** Two fingers zoom, keeping the moment between them in place. */
+function usePinchZoom(scroller: RefObject<HTMLDivElement | null>, zoom: number, fit: number) {
+  const latest = useRef({ zoom, fit })
+  useEffect(() => {
+    latest.current = { zoom, fit }
+  }, [zoom, fit])
+  useEffect(() => {
+    const element = scroller.current
+    if (!element) return
+    let pinch: { spread: number; zoom: number; time: number } | null = null
+    const measure = ({ touches: [a, b] }: TouchEvent) => ({
+      spread: Math.max(20, Math.abs(a.clientX - b.clientX)),
+      x: (a.clientX + b.clientX) / 2 - element.getBoundingClientRect().left,
+    })
+    const onStart = (event: TouchEvent) => {
+      if (event.touches.length !== 2) return
+      const { spread, x } = measure(event)
+      pinch = { spread, zoom: latest.current.zoom, time: (x + element.scrollLeft - PAD) / latest.current.zoom }
+    }
+    const onMove = (event: TouchEvent) => {
+      if (!pinch || event.touches.length !== 2) return
+      event.preventDefault()
+      const { spread, x } = measure(event)
+      const amount = Math.min(1, Math.max(0, toAmount((pinch.zoom * spread) / pinch.spread, latest.current.fit)))
+      const next = toZoom(amount, latest.current.fit)
+      const left = PAD + pinch.time * next - x
+      editor.setZoom(amount < 0.01 ? null : next)
+      requestAnimationFrame(() => (element.scrollLeft = left))
+    }
+    const onEnd = () => (pinch = null)
+    element.addEventListener('touchstart', onStart, { passive: true })
+    element.addEventListener('touchmove', onMove, { passive: false })
+    element.addEventListener('touchend', onEnd)
+    element.addEventListener('touchcancel', onEnd)
+    return () => {
+      element.removeEventListener('touchstart', onStart)
+      element.removeEventListener('touchmove', onMove)
+      element.removeEventListener('touchend', onEnd)
+      element.removeEventListener('touchcancel', onEnd)
+    }
+  }, [scroller])
 }

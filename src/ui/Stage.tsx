@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { pickFiles } from '../editor/project'
 import { ASPECTS, edit, select, useEditor, useSelected } from '../editor/store'
 import { clipRect, drawPicture, loadTextFont, type Size } from '../editor/picture'
-import { isActive, visibleTime, type Clip } from '../editor/timeline'
+import { isActive, isPicture, visibleTime, type Clip, type PictureClip } from '../editor/timeline'
 import { onFrame, previewFrame } from '../media/preview'
 import { drag, dragKey } from './drag'
 import { useSize } from './useSize'
@@ -50,7 +50,7 @@ export function Stage() {
         <button type="button" className="empty" onClick={pickFiles}>
           <Plus />
           <strong>Add your videos</strong>
-          <span>Or drop them anywhere. They stay on this device.</span>
+          <span>Photos and music work too. Everything stays on this device.</span>
         </button>
       ) : (
         <div className="picture" style={frame} onPointerDown={(event) => pickClip(event, frame)}>
@@ -70,6 +70,7 @@ function pickClip(event: PointerEvent<HTMLElement>, frame: Size) {
   const x = event.clientX - box.left
   const y = event.clientY - box.top
   const hit = clips
+    .filter(isPicture)
     .filter((c) => isActive(c, time))
     .sort((a, b) => b.track - a.track)
     .find((c) => {
@@ -85,7 +86,7 @@ function change(id: string, value: Partial<Clip>, key: string) {
   edit({ clips: clips.map((c) => (c.id === id ? ({ ...c, ...value } as Clip) : c)) }, key)
 }
 
-function dragPosition(event: PointerEvent, clip: Clip, frame: Size) {
+function dragPosition(event: PointerEvent, clip: PictureClip, frame: Size) {
   const key = dragKey()
   const settle = (offset: number, pixels: number) => (Math.abs(offset * pixels) < 6 ? 0 : offset)
   drag(event, {
@@ -97,7 +98,7 @@ function dragPosition(event: PointerEvent, clip: Clip, frame: Size) {
   })
 }
 
-function dragSize(event: PointerEvent, clip: Clip, centre: { x: number; y: number }) {
+function dragSize(event: PointerEvent, clip: PictureClip, centre: { x: number; y: number }) {
   event.stopPropagation()
   const key = dragKey()
   const from = Math.hypot(event.clientX - centre.x, event.clientY - centre.y)
@@ -119,7 +120,7 @@ function Selection({ frame }: { frame: Size }) {
   useEffect(() => {
     loadTextFont().then(() => fontReady(true))
   }, [])
-  if (!clip || !visible) return null
+  if (!clip || !isPicture(clip) || !visible) return null
   const rect = clipRect(clip, sources, frame)
   return (
     <div

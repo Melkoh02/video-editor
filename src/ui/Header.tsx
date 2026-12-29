@@ -1,6 +1,7 @@
 import { Redo2, Undo2 } from 'lucide-react'
 import { ASPECTS, redo, rename, setAspect, startOver, undo, useEditor, type Aspect } from '../editor/store'
 import { Choice } from './controls'
+import { toggleHelp } from './help'
 import { ExportMenu } from './ExportMenu'
 import { Menu } from './Menu'
 
@@ -32,7 +33,7 @@ export function Header() {
       <button type="button" className="tool" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}>
         <Redo2 />
       </button>
-      <Menu label="Picture shape" align="right" trigger={<><AspectShape aspect={aspect} /><b>{aspect}</b></>}>
+      <Menu label="Project" align="right" trigger={<><AspectShape aspect={aspect} /><b>{aspect}</b></>}>
         <Choice
           label="Picture shape"
           value={aspect}
@@ -43,6 +44,7 @@ export function Header() {
           }))}
         />
         <button type="button" className="wide" disabled={empty} onClick={startOver}>Start a new project</button>
+        <button type="button" className="wide with-keyboard" onClick={toggleHelp}>Keyboard shortcuts</button>
       </Menu>
       <ExportMenu />
     </header>

@@ -2,9 +2,14 @@ import { analyse } from '../media/analysis'
 import { mediaOf, openFile, UnreadableFile } from '../media/library'
 import * as storage from '../media/storage'
 import { ASPECTS, edit, notify, useEditor, type Aspect } from './store'
-import { totalDuration, type Source, type VideoClip } from './timeline'
+import {
+  freeTrack, isPixels, NO_FADE, PLAIN_FOOTAGE, PLAIN_FRAMING, totalDuration, type AudioClip, type Clip, type PixelClip, type Source,
+} from './timeline'
 
 const COLORS = ['#74b8ee', '#f0c64a', '#f28a72', '#79cf9f', '#c3a1ee', '#ef93bd', '#a9cf5c', '#6fcfd0']
+
+/** How long a photo stays on screen to begin with, in seconds. */
+const PHOTO_LENGTH = 4
 
 const nearestAspect = (ratio: number) =>
   (Object.keys(ASPECTS) as Aspect[]).reduce((best, aspect) =>
@@ -32,7 +37,7 @@ async function openSource(file: File): Promise<Source> {
 
 let adding: Promise<unknown> = Promise.resolve()
 
-/** Open files and put them at the end of the bottom layer, in the order given. */
+/** Open files. Videos and photos join the end of the bottom layer in order; sound goes below, at the playhead. */
 export function addFiles(files: File[]) {
   if (files.length) adding = adding.then(() => addInOrder(files))
   return adding
@@ -53,27 +58,47 @@ async function addInOrder(files: File[]) {
   if (problems.length) notify(problems.join(' '))
   if (!opened.length) return
 
-  const { clips, aspect } = useEditor.getState()
-  const first = totalDuration(clips.filter((c) => c.track === 0))
-  let start = first
-  const added = opened.map((source): VideoClip => {
-    const clip: VideoClip = {
-      id: crypto.randomUUID(), kind: 'video', sourceId: source.id, track: 0, start, duration: source.duration, offset: 0,
-      speed: 1, volume: 1, muted: false, fit: 'fit', scale: 1, x: 0, y: 0,
-    }
-    start += source.duration
-    return clip
+  const pictures = opened.filter((s) => s.kind !== 'audio')
+  const sounds = opened.filter((s) => s.kind === 'audio')
+  const { clips, aspect, time } = useEditor.getState()
+
+  const end = totalDuration(clips.filter((c) => c.track === 0))
+  let start = end
+  const added: Clip[] = pictures.map((source): PixelClip => {
+    const duration = source.kind === 'image' ? PHOTO_LENGTH : source.duration
+    const base = { id: crypto.randomUUID(), sourceId: source.id, track: 0, start, duration, ...NO_FADE, ...PLAIN_FRAMING }
+    start += duration
+    return source.kind === 'image' ? { ...base, kind: 'image' } : { ...base, ...PLAIN_FOOTAGE, kind: 'video' }
   })
-  edit({ clips: [...clips, ...added], aspect: clips.length ? aspect : nearestAspect(opened[0].width / opened[0].height) })
-  useEditor.setState({ time: first, selectedId: null })
+
+  const pictureEnd = totalDuration([...clips.filter((c) => c.track >= 0), ...added])
+  let shortened = false
+  for (const source of sounds) {
+    const at = time < pictureEnd - 0.1 ? time : 0
+    // Music is usually longer than the video: stop it where the picture stops.
+    const duration = pictureEnd - at > 0.1 ? Math.min(source.duration, pictureEnd - at) : source.duration
+    shortened ||= duration < source.duration
+    const track = freeTrack([...clips, ...added], at, duration, -1)
+    const clip: AudioClip = { id: crypto.randomUUID(), kind: 'audio', sourceId: source.id, track, start: at, duration, ...PLAIN_FOOTAGE, ...NO_FADE }
+    added.push(clip)
+  }
+
+  const shape = pictures[0] && !clips.some(isPixels) ? nearestAspect(pictures[0].width / pictures[0].height) : aspect
+  edit({ clips: [...clips, ...added], aspect: shape })
+  useEditor.setState({ time: pictures.length ? end : added[0].start, selectedId: pictures.length ? null : added[0].id })
+  if (shortened && !problems.length) notify('Sound trimmed to match the picture.')
 }
+
+/** Fill in what projects saved by an earlier version don't have. */
+const upgrade = (clip: Clip): Clip =>
+  ({ ...NO_FADE, ...(isPixels(clip) ? { turns: 0, flipped: false } : {}), ...clip }) as Clip
 
 /** Bring back the last project, leaving out any file that can no longer be read. */
 export async function restoreProject() {
   try {
     const saved = await storage.loadProject()
     if (saved) {
-      const used = new Set(saved.clips.map((c) => (c.kind === 'video' ? c.sourceId : '')))
+      const used = new Set(saved.clips.map((c) => (c.kind === 'text' ? '' : c.sourceId)))
       const found = await Promise.all(
         saved.sources.filter((s) => used.has(s.id)).map(async (source) => {
           try {
@@ -85,10 +110,10 @@ export async function restoreProject() {
         }),
       )
       const sources = Object.fromEntries(found.filter((s) => s !== null).map((s) => [s.id, s]))
-      const clips = saved.clips.filter((c) => c.kind === 'text' || sources[c.sourceId])
+      const clips = saved.clips.filter((c) => c.kind === 'text' || sources[c.sourceId]).map(upgrade)
       useEditor.setState({ name: saved.name, aspect: saved.aspect as Aspect, clips, sources })
       Object.values(sources).forEach(analyse)
-      if (clips.length < saved.clips.length) notify('Some videos couldn’t be reopened, so their clips were left out.')
+      if (clips.length < saved.clips.length) notify('Some files couldn’t be reopened, so their clips were left out.')
       const stale = (await storage.listFiles()).filter((id) => !sources[id])
       await Promise.all(stale.map(storage.deleteFile))
     }
@@ -114,6 +139,6 @@ function keepSaved() {
   document.addEventListener('visibilitychange', () => document.hidden && timer && save())
 }
 
-const PICKER = 'video-files'
+const PICKER = 'media-files'
 export const pickerId = PICKER
 export const pickFiles = () => document.getElementById(PICKER)?.click()
