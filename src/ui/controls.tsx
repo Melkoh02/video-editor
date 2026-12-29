@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Glide } from './Glide'
 
 type SliderProps = {
   label: string
@@ -48,6 +49,7 @@ export function Choice<T extends string | number>({ label, value, options, onCha
           {option.label}
         </button>
       ))}
+      <Glide />
     </div>
   )
 }
