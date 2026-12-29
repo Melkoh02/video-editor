@@ -14,6 +14,7 @@ It can be installed as an app and then opens without a connection. In Chrome or 
 - Split, trim, reorder, duplicate, and stack clips on layers
 - Speed from 0.25× to 4× with the pitch kept, volume, and mute
 - Music and voice on their own layers, and a video's sound can be separated from its picture
+- Music that gets quieter by itself while something else can be heard
 - Fades in and out, for picture and sound, and blends from one clip into the next
 - Crop, resize, rotate, flip and position clips; 16:9, 9:16, 1:1 and 4:5 pictures
 - Titles

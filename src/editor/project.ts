@@ -81,7 +81,7 @@ async function addInOrder(files: File[]) {
     const duration = pictureEnd - at > 0.1 ? Math.min(source.duration, pictureEnd - at) : source.duration
     shortened ||= duration < source.duration
     const track = freeTrack([...clips, ...added], at, duration, -1)
-    const clip: AudioClip = { id: crypto.randomUUID(), kind: 'audio', sourceId: source.id, track, start: at, duration, ...PLAIN_FOOTAGE, ...NO_FADE }
+    const clip: AudioClip = { id: crypto.randomUUID(), kind: 'audio', duck: false, sourceId: source.id, track, start: at, duration, ...PLAIN_FOOTAGE, ...NO_FADE }
     added.push(clip)
   }
 
@@ -93,7 +93,7 @@ async function addInOrder(files: File[]) {
 
 /** Fill in what projects saved by an earlier version don't have. */
 const upgrade = (clip: Clip): Clip =>
-  ({ ...NO_FADE, ...(isPixels(clip) ? { turns: 0, flipped: false, blend: 0 } : {}), ...clip }) as Clip
+  ({ ...NO_FADE, ...(isPixels(clip) ? { turns: 0, flipped: false, blend: 0 } : {}), ...(clip.kind === 'audio' && { duck: false }), ...clip }) as Clip
 
 export type { SavedProject } from '../media/storage'
 

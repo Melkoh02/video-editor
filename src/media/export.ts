@@ -3,6 +3,8 @@ import {
 } from 'mediabunny'
 import { drawPicture, loadTextFont } from '../editor/picture'
 import { endOf, isActive, isPlayed, totalDuration, visibleTime, withBlends, type Clip, type PlayedClip, type Source, type VideoClip } from '../editor/timeline'
+import { hasDucking } from '../editor/ducking'
+import { analysed, duckingOf } from './analysis'
 import { clipSound, frameSink, mediaOf, sourceTime } from './library'
 import { RATE, type Stereo } from './sound'
 
@@ -59,7 +61,9 @@ export async function exportVideo(job: Job): Promise<Blob> {
   if (sound) output.addAudioTrack(sound)
 
   const readers = new Map<string, ReturnType<typeof frameReader>>()
-  const mixer = new Mixer(audible)
+  if (hasDucking(clips)) await analysed()
+  signal.throwIfAborted()
+  const mixer = new Mixer(audible, duckingOf(job.clips))
   try {
     await output.start()
     for (let n = 0; n < total; n++) {
@@ -127,8 +131,10 @@ type Voice = { clip: PlayedClip; blocks: AsyncIterator<Stereo>; block: Stereo | 
 class Mixer {
   private waiting: PlayedClip[]
   private voices: Voice[] = []
+  private ducking: Float32Array | null
 
-  constructor(clips: PlayedClip[]) {
+  constructor(clips: PlayedClip[], ducking: Float32Array | null) {
+    this.ducking = ducking
     this.waiting = [...clips]
   }
 
@@ -139,7 +145,7 @@ class Mixer {
     const mix: [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] = [new Float32Array(length), new Float32Array(length)]
 
     for (const clip of this.waiting.filter((c) => c.start * RATE < end)) {
-      const blocks = clipSound(clip, mediaOf(clip.sourceId)!, clip.start)[Symbol.asyncIterator]()
+      const blocks = clipSound(clip, mediaOf(clip.sourceId)!, clip.start, this.ducking)[Symbol.asyncIterator]()
       this.voices.push({ clip, blocks, block: null, at: Math.round(clip.start * RATE) })
     }
     this.waiting = this.waiting.filter((c) => c.start * RATE >= end)

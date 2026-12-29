@@ -1,6 +1,7 @@
 import { pause, useEditor } from '../editor/store'
 import { endOf, isActive, isPlayed, totalDuration, visibleTime, withBlends, type Clip, type PixelClip, type PlayedClip, type VideoClip } from '../editor/timeline'
-import { thumbAt } from './analysis'
+import { hasDucking } from '../editor/ducking'
+import { duckingOf, thumbAt } from './analysis'
 import { clipSound, frameSink, mediaOf, sourceTime } from './library'
 import { RATE } from './sound'
 
@@ -103,6 +104,7 @@ function play(): Playback {
     while (!stopped && now() < time) await sleep(startedAt === null ? 10 : Math.min(200, (time - now()) * 1000))
   }
 
+  const ducking = duckingOf(timeline)
   const gains = new Map<string, GainNode>()
   const nodes = new Set<AudioBufferSourceNode>()
 
@@ -114,7 +116,7 @@ function play(): Playback {
     gains.set(clip.id, gain)
     await waitUntil(clip.start - SOUND_AHEAD)
     let time = Math.max(from, clip.start)
-    for await (const [left, right] of clipSound(clip, media, time)) {
+    for await (const [left, right] of clipSound(clip, media, time, ducking)) {
       if (stopped) return
       ready()
       while (!stopped && startedAt === null) await sleep(5)
@@ -201,8 +203,11 @@ function play(): Playback {
 }
 
 /** Everything that decides what is decoded when. Volume and framing are applied live instead. */
-const scheduleOf = (clips: Clip[]) =>
-  withBlends(clips).map((c) => (isPlayed(c) ? [c.id, c.start, c.duration, c.offset, c.speed, c.fadeIn, c.fadeOut].join() : `${endOf(c)}`)).join('|')
+const scheduleOf = (clips: Clip[]) => {
+  // Lowered music depends on how loud everything else is.
+  const ducking = hasDucking(clips)
+  return   withBlends(clips).map((c) => (isPlayed(c) ? [c.id, c.start, c.duration, c.offset, c.speed, c.fadeIn, c.fadeOut, c.kind === 'audio' && c.duck, ducking && loudnessOf(c)].join() : `${endOf(c)}`)).join('|')
+}
 
 /** Connect the preview to the editor's state. Returns a function that disconnects it. */
 export function startPreview() {

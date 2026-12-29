@@ -1,4 +1,4 @@
-import { Blend, Copy, FlipHorizontal2, Gauge, Pause, Play, Plus, RotateCw, Scan, SquareSplitHorizontal, Trash2, Type, Volume2, VolumeX } from 'lucide-react'
+import { Blend, Check, Copy, FlipHorizontal2, Gauge, Pause, Play, Plus, RotateCw, Scan, SquareSplitHorizontal, Trash2, Type, Volume2, VolumeX } from 'lucide-react'
 import {
   addText, duplicate, remove, separateSound, setFade, setSpeed, split, togglePlay, update, useEditor, useSelected,
 } from '../editor/store'
@@ -106,6 +106,11 @@ function VolumeMenu({ clip }: { clip?: PlayedClip }) {
       />
       {clip?.kind === 'video' && !muted && (
         <button type="button" className="wide" onClick={() => separateSound(clip.id)}>Separate the sound</button>
+      )}
+      {clip?.kind === 'audio' && (
+        <button type="button" className="wide" aria-pressed={clip.duck} onClick={() => update(clip.id, { duck: !clip.duck }, 'duck')}>
+          {clip.duck && <Check />}Quieter under other sound
+        </button>
       )}
     </Menu>
   )

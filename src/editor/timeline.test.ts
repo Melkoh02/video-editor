@@ -27,7 +27,7 @@ const video = (id: string, start: number, duration: number, extra: Partial<Video
   volume: 1, muted: false, fit: 'fit', scale: 1, x: 0, y: 0, turns: 0, flipped: false, blend: 0, fadeIn: 0, fadeOut: 0, ...extra,
 })
 const audio = (id: string, start: number, duration: number, sourceId = 'music'): AudioClip => ({
-  id, kind: 'audio', sourceId, track: -1, start, duration, offset: 0, speed: 1, volume: 1, muted: false, fadeIn: 0, fadeOut: 0,
+  id, kind: 'audio', duck: false, sourceId, track: -1, start, duration, offset: 0, speed: 1, volume: 1, muted: false, fadeIn: 0, fadeOut: 0,
 })
 const layout = (clips: Clip[]) =>
   Object.fromEntries(clips.map((c) => [c.id, [c.track, c.start, c.duration]]))
