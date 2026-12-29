@@ -97,7 +97,7 @@ const upgrade = (clip: Clip): Clip =>
 
 export type { SavedProject } from '../media/storage'
 
-/** Which project to open next time. */
+/** Which project to open next time. Stored names keep the app's old name, so nothing saved is lost. */
 const LAST = 'video-editor-project'
 const usedIn = (project: storage.SavedProject) => project.clips.flatMap((c) => (c.kind === 'text' ? [] : [c.sourceId]))
 

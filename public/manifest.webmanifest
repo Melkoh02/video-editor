@@ -1,6 +1,6 @@
 {
-  "name": "Video editor",
-  "short_name": "Video editor",
+  "name": "Snip: video editor",
+  "short_name": "Snip",
   "description": "Cut, arrange and export videos on your own device.",
   "id": "./",
   "start_url": "./",
