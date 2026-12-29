@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import * as editor from '../editor/store'
 import { useEditor } from '../editor/store'
 import {
-  endOf, findGaps, isPlayed, moveClip, soundTrackCount, totalDuration, trackCount, trimClip, type Clip,
+  endOf, findBlends, findGaps, isPlayed, moveClip, soundTrackCount, totalDuration, trackCount, trimClip, type Blend, type Clip,
 } from '../editor/timeline'
 import { ClipPicture } from './ClipPicture'
 import { drag, dragKey } from './drag'
@@ -22,6 +22,7 @@ export function Timeline() {
   const { zoom, fit } = useZoom(width)
   const clips = useEditor((s) => s.clips)
   const [snapAt, setSnapAt] = useState<number | null>(null)
+  const blends = findBlends(clips)
   const duration = totalDuration(clips)
   const tracks = trackCount(clips)
   const sounds = soundTrackCount(clips)
@@ -160,7 +161,7 @@ export function Timeline() {
             </button>
           ))}
           {clips.map((clip) => (
-            <ClipBlock key={clip.id} clip={clip} zoom={zoom} bottom={clip.track < 0 ? (sounds + clip.track) * SOUND_ROW : soundHeight + clip.track * ROW} onMove={startMove} onTrim={startTrim} />
+            <ClipBlock key={clip.id} clip={clip} blend={blends.find((b) => b.to.id === clip.id)} zoom={zoom} bottom={clip.track < 0 ? (sounds + clip.track) * SOUND_ROW : soundHeight + clip.track * ROW} onMove={startMove} onTrim={startTrim} />
           ))}
         </div>
         {snapAt !== null && <i className="snap" style={{ left: PAD + snapAt * zoom }} />}
@@ -181,15 +182,18 @@ function Playhead({ zoom, onPointerDown }: { zoom: number; onPointerDown: (event
 
 type BlockProps = {
   clip: Clip
+  /** How the clip before blends into this one. */
+  blend?: Blend
   zoom: number
   bottom: number
   onMove: (event: PointerEvent, clip: Clip) => void
   onTrim: (event: PointerEvent, clip: Clip, edge: 'start' | 'end') => void
 }
 
-function ClipBlock({ clip, zoom, bottom, onMove, onTrim }: BlockProps) {
+function ClipBlock({ clip, blend, zoom, bottom, onMove, onTrim }: BlockProps) {
   const selected = useEditor((s) => s.selectedId === clip.id)
   const source = useEditor((s) => (clip.kind === 'text' ? undefined : s.sources[clip.sourceId]))
+  const blendColor = useEditor((s) => blend && s.sources[blend.from.sourceId].color)
   const width = clip.duration * zoom
   const name = clip.kind === 'text' ? clip.text : source!.name
   return (
@@ -210,12 +214,13 @@ function ClipBlock({ clip, zoom, bottom, onMove, onTrim }: BlockProps) {
       onPointerDown={(event) => onMove(event, clip)}
       onKeyDown={(event) => event.key === 'Enter' && editor.select(clip.id)}
     >
-      <span className="clip-name">
+      <span className="clip-name" data-over={!!blend}>
         {name}
         {isPlayed(clip) && clip.speed !== 1 && <b>{clip.speed}×</b>}
       </span>
       {clip.kind !== 'text' && <ClipPicture clip={clip} source={source!} width={width} />}
-      {clip.fadeIn > 0 && <i className="fade" data-edge="start" style={{ width: Math.min(width, clip.fadeIn * zoom) }} />}
+      {blend && <i className="fade" data-edge="start" style={{ width: blend.duration * zoom, background: blendColor }} />}
+      {clip.fadeIn > 0 && !blend && <i className="fade" data-edge="start" style={{ width: Math.min(width, clip.fadeIn * zoom) }} />}
       {clip.fadeOut > 0 && <i className="fade" data-edge="end" style={{ width: Math.min(width, clip.fadeOut * zoom) }} />}
       <i className="trim" data-edge="start" onPointerDown={(event) => onTrim(event, clip, 'start')} />
       <i className="trim" data-edge="end" onPointerDown={(event) => onTrim(event, clip, 'end')} />

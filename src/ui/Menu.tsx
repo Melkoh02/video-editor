@@ -7,7 +7,8 @@ type Props = {
   className?: string
   align?: 'left' | 'right'
   disabled?: boolean
-  children: ReactNode
+  /** The panel's content, or a function of what closes it. */
+  children: ReactNode | ((close: () => void) => ReactNode)
 }
 
 /** A button that opens a small panel: beside it on a desktop, a bottom sheet on a phone. */
@@ -55,7 +56,7 @@ export function Menu({ label, trigger, className = 'tool', align = 'left', disab
       {visible && (
         <div className="panel" id={id} role="group" aria-label={label} data-align={align}>
           <h2>{label}</h2>
-          {children}
+          {typeof children === 'function' ? children(() => setOpen(false)) : children}
         </div>
       )}
     </div>

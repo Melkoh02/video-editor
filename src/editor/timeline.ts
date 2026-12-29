@@ -34,6 +34,8 @@ type Framing = Position & {
   /** Quarter turns clockwise. */
   turns: number
   flipped: boolean
+  /** Seconds it takes to blend into the clip that follows. See `withBlends`. */
+  blend: number
 }
 
 type Footage = {
@@ -46,7 +48,12 @@ type Footage = {
 }
 
 export type VideoClip = Placement & Framing & Footage & { kind: 'video' }
-export type AudioClip = Placement & Footage & { kind: 'audio' }
+export type AudioClip = Placement &
+  Footage & {
+    kind: 'audio'
+    /** Quieter while something else can be heard. */
+    duck: boolean
+  }
 export type ImageClip = Placement & Framing & { kind: 'image'; sourceId: string }
 export type TextClip = Placement &
   Position & {
@@ -70,7 +77,7 @@ export const isPixels = (clip: Clip): clip is PixelClip => clip.kind === 'video'
 export const isPicture = (clip: Clip): clip is PictureClip => clip.kind !== 'audio'
 
 export const NO_FADE = { fadeIn: 0, fadeOut: 0 }
-export const PLAIN_FRAMING = { fit: 'fit', scale: 1, x: 0, y: 0, turns: 0, flipped: false } as const
+export const PLAIN_FRAMING = { fit: 'fit', scale: 1, x: 0, y: 0, turns: 0, flipped: false, blend: 0 } as const
 export const PLAIN_FOOTAGE = { offset: 0, speed: 1, volume: 1, muted: false }
 
 export const MIN_DURATION = 0.1
@@ -105,6 +112,54 @@ const isFree = (others: Clip[], start: number, duration: number) =>
 
 const withStarts = (clips: Clip[], starts: Map<string, number>) =>
   clips.map((c) => (starts.has(c.id) ? { ...c, start: starts.get(c.id)! } : c))
+
+/** The picture right after this one on its layer, with no space between. */
+export function nextPicture(clips: Clip[], clip: Clip): PixelClip | undefined {
+  return clips.filter(isPixels).find((c) => c.id !== clip.id && c.track === clip.track && Math.abs(c.start - endOf(clip)) < 1e-4)
+}
+
+export type Blend = { from: PixelClip; to: PixelClip; duration: number }
+
+export function findBlends(clips: Clip[]): Blend[] {
+  return clips.filter(isPixels).flatMap((from) => {
+    const to = from.blend > 0 && nextPicture(clips, from)
+    return to ? [{ from, to, duration: Math.min(from.blend, to.duration) }] : []
+  })
+}
+
+const blended = new WeakMap<Clip[], Clip[]>()
+
+/**
+ * The clips as they are played. A clip that blends into the next keeps running
+ * under it, fading out while the next fades in, so nothing moves on the timeline.
+ * Past the end of its footage it holds the last frame.
+ */
+export function withBlends(clips: Clip[]): Clip[] {
+  let result = blended.get(clips)
+  if (!result) {
+    const blends = findBlends(clips)
+    result = !blends.length ? clips : clips.map((c) => {
+      const out = blends.find((b) => b.from.id === c.id)?.duration
+      const into = blends.find((b) => b.to.id === c.id)?.duration
+      return { ...c, duration: c.duration + (out ?? 0), fadeOut: out ?? c.fadeOut, fadeIn: into ?? c.fadeIn }
+    })
+    blended.set(clips, result)
+  }
+  return result
+}
+
+/** Change a fade. A cut either blends or fades, so setting one clears the other. */
+export function setFade(clips: Clip[], id: string, kind: 'fadeIn' | 'fadeOut' | 'blend', seconds: number): Clip[] {
+  const clip = clips.find((c) => c.id === id)
+  if (!clip) return clips
+  const next = kind === 'blend' ? nextPicture(clips, clip) : undefined
+  return clips.map((c) => {
+    if (c.id === id) return { ...c, ...(kind !== 'fadeIn' && { fadeOut: 0, ...(isPixels(c) && { blend: 0 }) }), [kind]: seconds }
+    if (c.id === next?.id && seconds > 0) return { ...c, fadeIn: 0 }
+    if (kind === 'fadeIn' && seconds > 0 && isPixels(c) && nextPicture(clips, c)?.id === id) return { ...c, blend: 0 }
+    return c
+  })
+}
 
 /** Push clips right, only as far as needed, so nothing overlaps from `from` onwards. */
 function pushRight(ordered: Clip[], from: number): Map<string, number> {
@@ -237,7 +292,7 @@ export function splitTarget(clips: Clip[], selectedId: string | null, time: numb
 export function splitClip(clips: Clip[], id: string, time: number, newId: string): Clip[] {
   return clips.flatMap((c) => {
     if (c.id !== id) return [c]
-    const left = { ...c, duration: time - c.start, fadeOut: 0 }
+    const left = { ...c, duration: time - c.start, fadeOut: 0, ...(isPixels(c) && { blend: 0 }) }
     const right = { ...c, id: newId, start: time, duration: endOf(c) - time, fadeIn: 0 }
     if (isPlayed(right)) right.offset += left.duration * right.speed
     return [left, right]
@@ -263,7 +318,9 @@ export function duplicateClip(clips: Clip[], id: string, newId: string): Clip[] 
   if (!clip) return clips
   const copy = { ...clip, id: newId, start: endOf(clip) }
   const later = onTrack(clips, clip.track, id).filter((c) => c.start >= endOf(clip) - EPSILON)
-  return [...carryAlong(clips, withStarts(clips, pushRight(later, endOf(copy)))), copy]
+  // What came after the original now comes after the copy, and so does a blend into it.
+  const moved = carryAlong(clips, withStarts(clips, pushRight(later, endOf(copy))))
+  return [...moved.map((c) => (c.id === id && isPixels(c) ? { ...c, blend: 0 } : c)), copy]
 }
 
 export type Gap = { start: number; end: number }
@@ -317,6 +374,6 @@ export function separateSound(clips: Clip[], id: string, newId: string): Clip[] 
   const track = freeTrack(clips, start, duration, -1)
   return [
     ...clips.map((c) => (c.id === id ? { ...clip, muted: true } : c)),
-    { id: newId, kind: 'audio', sourceId, offset, speed, volume, muted: false, start, duration, fadeIn, fadeOut, track },
+    { id: newId, kind: 'audio', duck: false, sourceId, offset, speed, volume, muted: false, start, duration, fadeIn, fadeOut, track },
   ]
 }

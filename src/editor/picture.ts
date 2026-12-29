@@ -58,37 +58,71 @@ function drawText(ctx: CanvasRenderingContext2D, clip: TextClip, frame: Size) {
   })
 }
 
-/** Draw the whole picture at one moment, bottom layer first. */
+type FrameOf = (clip: PixelClip) => CanvasImageSource | undefined
+
+function drawPixels(ctx: CanvasRenderingContext2D, clip: PixelClip, sources: Record<string, Source>, frame: Size, frameOf: FrameOf) {
+  const image = frameOf(clip)
+  if (!image) return
+  const { x, y, width, height } = clipRect(clip, sources, frame)
+  if (!clip.turns && !clip.flipped) {
+    ctx.drawImage(image, x, y, width, height)
+    return
+  }
+  const [across, down] = clip.turns % 2 ? [height, width] : [width, height]
+  ctx.save()
+  ctx.translate(x + width / 2, y + height / 2)
+  if (clip.flipped) ctx.scale(-1, 1)
+  ctx.rotate((clip.turns * Math.PI) / 2)
+  ctx.drawImage(image, -across / 2, -down / 2, across, down)
+  ctx.restore()
+}
+
+let mixing: CanvasRenderingContext2D | null = null
+
+/** Somewhere to add two pictures together before they go over the layers below. */
+function mixingCanvas({ canvas }: CanvasRenderingContext2D) {
+  mixing ??= document.createElement('canvas').getContext('2d')!
+  if (mixing.canvas.width !== canvas.width || mixing.canvas.height !== canvas.height) {
+    mixing.canvas.width = canvas.width
+    mixing.canvas.height = canvas.height
+  }
+  mixing.resetTransform()
+  mixing.clearRect(0, 0, canvas.width, canvas.height)
+  return mixing
+}
+
+/** Draw the whole picture at one moment, bottom layer first. Takes clips from `withBlends`. */
 export function drawPicture(
   ctx: CanvasRenderingContext2D,
   clips: Clip[],
   sources: Record<string, Source>,
   time: number,
   frame: Size,
-  frameOf: (clip: PixelClip) => CanvasImageSource | undefined,
+  frameOf: FrameOf,
 ) {
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, frame.width, frame.height)
-  for (const clip of clips.filter(isPicture).filter((c) => isActive(c, time)).sort((a, b) => a.track - b.track)) {
+  const visible = clips.filter(isPicture).filter((c) => isActive(c, time)).sort((a, b) => a.track - b.track || a.start - b.start)
+  for (let i = 0; i < visible.length; i++) {
+    const clip = visible[i]
+    const next = visible[i + 1]
+    if (clip.kind !== 'text' && next?.track === clip.track && next.kind !== 'text') {
+      // Adding the two, rather than laying one over the other, keeps the brightness even all the way.
+      const mix = mixingCanvas(ctx)
+      mix.setTransform(ctx.getTransform())
+      mix.globalCompositeOperation = 'lighter'
+      for (const part of [clip, next]) {
+        mix.globalAlpha = fadeLevel(part, time)
+        drawPixels(mix, part, sources, frame, frameOf)
+      }
+      ctx.globalAlpha = 1
+      ctx.drawImage(mix.canvas, 0, 0, frame.width, frame.height)
+      i++
+      continue
+    }
     ctx.globalAlpha = fadeLevel(clip, time)
-    if (clip.kind === 'text') {
-      drawText(ctx, clip, frame)
-      continue
-    }
-    const image = frameOf(clip)
-    const { x, y, width, height } = clipRect(clip, sources, frame)
-    if (!image) continue
-    if (!clip.turns && !clip.flipped) {
-      ctx.drawImage(image, x, y, width, height)
-      continue
-    }
-    const [across, down] = clip.turns % 2 ? [height, width] : [width, height]
-    ctx.save()
-    ctx.translate(x + width / 2, y + height / 2)
-    if (clip.flipped) ctx.scale(-1, 1)
-    ctx.rotate((clip.turns * Math.PI) / 2)
-    ctx.drawImage(image, -across / 2, -down / 2, across, down)
-    ctx.restore()
+    if (clip.kind === 'text') drawText(ctx, clip, frame)
+    else drawPixels(ctx, clip, sources, frame, frameOf)
   }
   ctx.globalAlpha = 1
 }

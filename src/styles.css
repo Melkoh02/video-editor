@@ -86,7 +86,6 @@ svg { width: 18px; height: 18px; stroke-width: 1.75; flex: none; }
   min-width: 80px;
   max-width: 40vw;
   height: 36px;
-  margin-right: auto;
   padding: 0 8px;
   border: 0;
   border-radius: 7px;
@@ -96,6 +95,26 @@ svg { width: 18px; height: 18px; stroke-width: 1.75; flex: none; }
 }
 .name:hover, .name:focus { background: var(--raised); }
 .shape { display: inline-block; flex: none; border: 1.75px solid currentColor; border-radius: 2px; }
+
+/* A long name gives way, not the buttons. */
+.header > :not(.name) { flex: none; }
+.header > .push { flex: 1; }
+.wide:has(svg) { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.projects { padding: 0; color: var(--quiet); }
+.projects-list { display: grid; gap: 2px; max-height: min(380px, 50dvh); margin: 0 -8px -6px; padding: 0; overflow: auto; list-style: none; scrollbar-width: thin; scrollbar-color: #555 transparent; }
+.projects-list li { display: flex; align-items: center; min-height: 56px; border-radius: 8px; }
+.projects-list button { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 7px; color: var(--quiet); }
+.projects-list button:first-child:not(:last-child) { flex: 1; width: auto; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 8px; color: inherit; text-align: left; }
+.projects-list [aria-current='true'] { background: #3a3a3a; }
+.projects-list i { display: grid; place-items: center; flex: none; width: 64px; height: 40px; border-radius: 4px; overflow: hidden; background: #000; }
+.projects-list img { width: 64px; height: 40px; object-fit: contain; }
+.projects-list span { flex: 1; color: var(--quiet); font-size: 13px; }
+.projects-list b { display: block; overflow: hidden; color: var(--ink); font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.projects-list .deleting { gap: 6px; padding: 0 8px; }
+.projects-list .deleting span { overflow-wrap: anywhere; color: var(--ink); }
+.projects-list .deleting button { width: auto; height: 36px; padding: 0 12px; background: #454545; color: var(--ink); }
+.projects-list .deleting button:last-child { background: var(--ink); color: #111; font-weight: 600; }
+@media (hover: hover) { .projects-list li:not(.deleting) button:hover { background: var(--hover); } }
 
 /* Stage */
 .stage {
@@ -225,8 +244,7 @@ progress::-webkit-progress-value { background: #fff; }
 progress::-moz-progress-bar { background: #fff; }
 
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.pair .wide { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.pair [aria-pressed='true'] { background: #555; }
+.wide[aria-pressed='true'] { background: #555; }
 @media (pointer: coarse) { .with-keyboard { display: none; } }
 .help { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 14px; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px #3d3d3d, 0 24px 60px rgb(0 0 0 / .6); }
 .help::backdrop { background: rgb(0 0 0 / .5); }
@@ -265,6 +283,7 @@ progress::-moz-progress-bar { background: #fff; }
 .clip:active { cursor: grabbing; }
 .clip canvas { display: block; width: 100%; }
 .clip-name { display: block; height: 18px; padding: 0 7px; overflow: hidden; font-size: 12px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.clip-name[data-over='true'] { position: relative; z-index: 1; }
 .clip-name b { margin-left: 6px; }
 .clip[data-kind='text'] .clip-name { height: 100%; font-size: 14px; line-height: var(--clip); padding-inline: 14px; }
 .clip::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
@@ -340,7 +359,8 @@ progress::-moz-progress-bar { background: #fff; }
   .header { padding: 8px; gap: 0; }
   .zoom input { display: none; }
   .tool { min-width: 42px; height: 42px; }
-  .name { min-width: 0; flex: 1; }
+  .name { min-width: 0; }
+  .header .projects { min-width: 32px; }
 }
 @media (pointer: coarse) {
   .clip[aria-pressed='true'] .trim { width: min(18px, 32%); }

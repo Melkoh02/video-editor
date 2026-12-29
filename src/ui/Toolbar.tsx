@@ -1,10 +1,10 @@
-import { Blend, Copy, FlipHorizontal2, Gauge, Pause, Play, Plus, RotateCw, Scan, SquareSplitHorizontal, Trash2, Type, Volume2, VolumeX } from 'lucide-react'
+import { Blend, Check, Copy, FlipHorizontal2, Gauge, Pause, Play, Plus, RotateCw, Scan, SquareSplitHorizontal, Trash2, Type, Volume2, VolumeX } from 'lucide-react'
 import {
-  addText, duplicate, remove, separateSound, setSpeed, split, togglePlay, update, useEditor, useSelected,
+  addText, duplicate, remove, separateSound, setFade, setSpeed, split, togglePlay, update, useEditor, useSelected,
 } from '../editor/store'
 import { pickFiles } from '../editor/project'
 import {
-  isPixels, isPlayed, splitTarget, totalDuration, type Clip, type PixelClip, type PlayedClip, type TextClip,
+  isPixels, isPlayed, nextPicture, splitTarget, totalDuration, type Clip, type PixelClip, type PlayedClip, type TextClip,
 } from '../editor/timeline'
 import { Choice, Slider } from './controls'
 import { formatTime } from './format'
@@ -107,6 +107,11 @@ function VolumeMenu({ clip }: { clip?: PlayedClip }) {
       {clip?.kind === 'video' && !muted && (
         <button type="button" className="wide" onClick={() => separateSound(clip.id)}>Separate the sound</button>
       )}
+      {clip?.kind === 'audio' && (
+        <button type="button" className="wide" aria-pressed={clip.duck} onClick={() => update(clip.id, { duck: !clip.duck }, 'duck')}>
+          {clip.duck && <Check />}Quieter under other sound
+        </button>
+      )}
     </Menu>
   )
 }
@@ -118,18 +123,23 @@ const FRAMINGS = {
 } as const
 
 function FadeMenu({ clip }: { clip?: Clip }) {
-  const longest = Math.min(5, Math.round((clip?.duration ?? 0) * 5) / 10)
-  const slider = (label: string, key: 'fadeIn' | 'fadeOut') => (
-    <Slider
-      label={label} min={0} max={Math.max(0.1, longest)} step={0.1} value={Math.min(clip?.[key] ?? 0, longest)}
-      display={clip?.[key] ? `${clip[key].toFixed(1)} s` : 'Off'}
-      onChange={(value) => clip && update(clip.id, { [key]: value }, key)}
-    />
-  )
+  const next = useEditor((s) => (clip && isPixels(clip) ? nextPicture(s.clips, clip) : undefined))
+  const slider = (label: string, kind: 'fadeIn' | 'fadeOut' | 'blend', seconds: number, limit: number) => {
+    const longest = Math.max(0.1, Math.floor(limit * 10) / 10)
+    return (
+      <Slider
+        label={label} min={0} max={longest} step={0.1} value={Math.min(seconds, longest)}
+        display={seconds ? `${Math.min(seconds, longest).toFixed(1)} s` : 'Off'}
+        onChange={(value) => clip && setFade(clip.id, kind, value)}
+      />
+    )
+  }
+  const half = Math.min(5, (clip?.duration ?? 0) / 2)
   return (
     <Menu label="Fade" disabled={!clip} trigger={<><Blend /><span>Fade</span></>}>
-      {slider('Fade in', 'fadeIn')}
-      {slider('Fade out', 'fadeOut')}
+      {slider('Fade in', 'fadeIn', clip?.fadeIn ?? 0, half)}
+      {slider('Fade out', 'fadeOut', clip?.fadeOut ?? 0, half)}
+      {clip && isPixels(clip) && next && slider('Blend into the next clip', 'blend', clip.blend, Math.min(3, clip.duration, next.duration))}
     </Menu>
   )
 }

@@ -1,6 +1,7 @@
 import { pause, useEditor } from '../editor/store'
-import { endOf, isActive, isPlayed, totalDuration, visibleTime, type Clip, type PixelClip, type PlayedClip, type VideoClip } from '../editor/timeline'
-import { thumbAt } from './analysis'
+import { endOf, isActive, isPlayed, totalDuration, visibleTime, withBlends, type Clip, type PixelClip, type PlayedClip, type VideoClip } from '../editor/timeline'
+import { hasDucking } from '../editor/ducking'
+import { duckingOf, thumbAt } from './analysis'
 import { clipSound, frameSink, mediaOf, sourceTime } from './library'
 import { RATE } from './sound'
 
@@ -44,8 +45,9 @@ async function showStill() {
   looking = true
   while (lookAgain) {
     lookAgain = false
-    const { clips, sources, time: playhead, playing } = useEditor.getState()
+    const { clips: timeline, sources, time: playhead, playing } = useEditor.getState()
     if (playing) break
+    const clips = withBlends(timeline)
     const time = visibleTime(clips, playhead)
     const ids = new Set(clips.map((c) => c.id))
     for (const id of frames.keys()) if (!ids.has(id)) forget(id)
@@ -85,7 +87,8 @@ let ticking = false
 const loudnessOf = (clip: PlayedClip) => (clip.muted ? 0 : clip.volume)
 
 function play(): Playback {
-  const { clips, sources, time: from } = useEditor.getState()
+  const { clips: timeline, sources, time: from } = useEditor.getState()
+  const clips = withBlends(timeline)
   const played = clips.filter(isPlayed).filter((c) => endOf(c) > from && mediaOf(c.sourceId))
   const end = totalDuration(clips)
   context ??= new AudioContext({ sampleRate: RATE, latencyHint: 'balanced' })
@@ -101,6 +104,7 @@ function play(): Playback {
     while (!stopped && now() < time) await sleep(startedAt === null ? 10 : Math.min(200, (time - now()) * 1000))
   }
 
+  const ducking = duckingOf(timeline)
   const gains = new Map<string, GainNode>()
   const nodes = new Set<AudioBufferSourceNode>()
 
@@ -112,7 +116,7 @@ function play(): Playback {
     gains.set(clip.id, gain)
     await waitUntil(clip.start - SOUND_AHEAD)
     let time = Math.max(from, clip.start)
-    for await (const [left, right] of clipSound(clip, media, time)) {
+    for await (const [left, right] of clipSound(clip, media, time, ducking)) {
       if (stopped) return
       ready()
       while (!stopped && startedAt === null) await sleep(5)
@@ -199,8 +203,11 @@ function play(): Playback {
 }
 
 /** Everything that decides what is decoded when. Volume and framing are applied live instead. */
-const scheduleOf = (clips: Clip[]) =>
-  clips.map((c) => (isPlayed(c) ? [c.id, c.start, c.duration, c.offset, c.speed, c.fadeIn, c.fadeOut].join() : `${endOf(c)}`)).join('|')
+const scheduleOf = (clips: Clip[]) => {
+  // Lowered music depends on how loud everything else is.
+  const ducking = hasDucking(clips)
+  return   withBlends(clips).map((c) => (isPlayed(c) ? [c.id, c.start, c.duration, c.offset, c.speed, c.fadeIn, c.fadeOut, c.kind === 'audio' && c.duck, ducking && loudnessOf(c)].join() : `${endOf(c)}`)).join('|')
+}
 
 /** Connect the preview to the editor's state. Returns a function that disconnects it. */
 export function startPreview() {

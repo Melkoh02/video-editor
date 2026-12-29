@@ -1,4 +1,5 @@
 import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, Input, type InputAudioTrack, type InputVideoTrack } from 'mediabunny'
+import { levelAt } from '../editor/ducking'
 import { endOf, fadeLevel, type PlayedClip, type Source } from '../editor/timeline'
 import { RATE, resample, stretch, type Chunk, type Stereo } from './sound'
 
@@ -109,14 +110,16 @@ function stretched(clip: PlayedClip, media: Media, time: number): AsyncIterable<
   return stretch(resample(decodeSound(media, from, extra), from, extra), clip.speed, Math.round((endOf(clip) - time) * RATE))
 }
 
-/** A clip's sound from `time` to its end, at the clip's speed and with its fades, in 48 kHz blocks. */
-export async function* clipSound(clip: PlayedClip, media: Media, time: number): AsyncGenerator<Stereo> {
+/** A clip's sound from `time` to its end, at the clip's speed and with its fades and ducking, in 48 kHz blocks. */
+export async function* clipSound(clip: PlayedClip, media: Media, time: number, ducking: Float32Array | null): AsyncGenerator<Stereo> {
+  const lowered = clip.kind === 'audio' && clip.duck ? ducking : null
   let at = time
   for await (const block of stretched(clip, media, time)) {
     const length = block[0].length
-    if (clip.fadeIn || clip.fadeOut) {
+    if (clip.fadeIn || clip.fadeOut || lowered) {
       for (let i = 0; i < length; i++) {
-        const level = fadeLevel(clip, at + i / RATE)
+        const now = at + i / RATE
+        const level = fadeLevel(clip, now) * (lowered ? levelAt(lowered, now) : 1)
         block[0][i] *= level
         block[1][i] *= level
       }
