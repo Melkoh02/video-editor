@@ -242,8 +242,7 @@ progress::-webkit-progress-value { background: #fff; }
 progress::-moz-progress-bar { background: #fff; }
 
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.pair .wide { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.pair [aria-pressed='true'] { background: #555; }
+.wide[aria-pressed='true'] { background: #555; }
 @media (pointer: coarse) { .with-keyboard { display: none; } }
 .help { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 14px; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px #3d3d3d, 0 24px 60px rgb(0 0 0 / .6); }
 .help::backdrop { background: rgb(0 0 0 / .5); }

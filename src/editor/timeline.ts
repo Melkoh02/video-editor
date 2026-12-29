@@ -48,7 +48,12 @@ type Footage = {
 }
 
 export type VideoClip = Placement & Framing & Footage & { kind: 'video' }
-export type AudioClip = Placement & Footage & { kind: 'audio' }
+export type AudioClip = Placement &
+  Footage & {
+    kind: 'audio'
+    /** Quieter while something else can be heard. */
+    duck: boolean
+  }
 export type ImageClip = Placement & Framing & { kind: 'image'; sourceId: string }
 export type TextClip = Placement &
   Position & {
@@ -369,6 +374,6 @@ export function separateSound(clips: Clip[], id: string, newId: string): Clip[] 
   const track = freeTrack(clips, start, duration, -1)
   return [
     ...clips.map((c) => (c.id === id ? { ...clip, muted: true } : c)),
-    { id: newId, kind: 'audio', sourceId, offset, speed, volume, muted: false, start, duration, fadeIn, fadeOut, track },
+    { id: newId, kind: 'audio', duck: false, sourceId, offset, speed, volume, muted: false, start, duration, fadeIn, fadeOut, track },
   ]
 }

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import type { Source } from '../editor/timeline'
+import { duckCurve, LEVELS } from '../editor/ducking'
+import type { Clip, Source } from '../editor/timeline'
 import { frameSink, mediaOf } from './library'
 import { AudioBufferSink } from 'mediabunny'
 
@@ -11,7 +12,6 @@ export type Analysis = {
   /** Loudness from 0 to 1, `LEVELS` per second. */
   levels: Float32Array
 }
-export const LEVELS = 40
 const THUMB = 160
 const MAX_THUMBS = 90
 
@@ -23,7 +23,15 @@ const useVersion = create<Record<string, number>>(() => ({}))
 export const useAnalysisVersion = (sourceId: string) => useVersion((s) => s[sourceId] ?? 0)
 const publish = (id: string) => useVersion.setState((s) => ({ [id]: (s[id] ?? 0) + 1 }))
 
+/** The same, for every file at once. Stays at 0 unless it's wanted. */
+export const useAnyAnalysisVersion = (wanted: boolean) => useVersion((s) => !wanted ? 0 : Object.values(s).reduce((sum, version) => sum + version, 0))
+
+/** How much music marked for it is lowered, as far as the files have been read. */
+export const duckingOf = (clips: Clip[]) => duckCurve(clips, (id) => analyses.get(id)?.levels)
+
 let queue: Promise<unknown> = Promise.resolve()
+/** Resolves once every file opened so far has been read. */
+export const analysed = () => queue
 
 /** One file at a time, so the preview keeps enough of the decoder. */
 export function analyse(source: Source) {
