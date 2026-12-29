@@ -1,5 +1,5 @@
 import { Redo2, Undo2 } from 'lucide-react'
-import { ASPECTS, redo, rename, setAspect, undo, useEditor, type Aspect } from '../editor/store'
+import { ASPECTS, redo, rename, setAspect, startOver, undo, useEditor, type Aspect } from '../editor/store'
 import { Choice } from './controls'
 import { ExportMenu } from './ExportMenu'
 import { Menu } from './Menu'
@@ -13,6 +13,7 @@ function AspectShape({ aspect }: { aspect: Aspect }) {
 export function Header() {
   const name = useEditor((s) => s.name)
   const aspect = useEditor((s) => s.aspect)
+  const empty = useEditor((s) => s.clips.length === 0)
   const canUndo = useEditor((s) => s.past.length > 0)
   const canRedo = useEditor((s) => s.future.length > 0)
   return (
@@ -41,6 +42,7 @@ export function Header() {
             label: <><AspectShape aspect={value} />{value}</>,
           }))}
         />
+        <button type="button" className="wide" disabled={empty} onClick={startOver}>Start a new project</button>
       </Menu>
       <ExportMenu />
     </header>

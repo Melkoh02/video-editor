@@ -2,7 +2,23 @@
 
 A small video editor that runs in the browser, for quick jobs with one or more videos: cut, trim, rearrange, add a title, export. Made for desktop first, and usable on a phone.
 
-**Status:** being rebuilt from scratch. The interface works with drawn sample clips. Opening real files, sound and exporting are not built yet.
+**[Open the editor](https://melkoh02.github.io/video-editor/)**
+
+Videos never leave your device: everything is read, edited and exported in the browser. The current project is remembered in that browser until you start a new one.
+
+## What it does
+
+- Opens several videos at once (MP4, MOV, WebM, MKV), by picking or dropping them
+- Split, trim, reorder, duplicate, and stack clips on layers
+- Speed from 0.25× to 4× with the pitch kept, volume, and mute
+- Crop, resize and position clips; 16:9, 9:16, 1:1 and 4:5 pictures
+- Titles
+- Exports MP4 at 720p, 1080p or 4K
+
+## Limits
+
+- Needs a browser with WebCodecs, including for sound: current Chrome, Edge or Safari. Which formats open depends on the device; iPhone HEVC video, for example, needs hardware support.
+- The exported file is built in memory, so very long or 4K exports can fail on phones.
 
 ## Ideas behind the design
 
@@ -17,13 +33,13 @@ npm install
 npm run dev
 ```
 
-`npm run lint`, `npm test` and `npm run build` are the checks to run before committing. Open `/#empty` to see the empty project.
+`npm run lint`, `npm test` and `npm run build` are the checks to run before committing.
 
 | Folder | Contents |
 | --- | --- |
 | `src/editor` | Timeline model and edits (pure functions, tested), state, and drawing the picture |
 | `src/ui` | Interface |
-| `src/sample` | Stand-in footage, to be removed once real files work |
+| `src/media` | Opening files, preview playback, sound, export, and saving in the browser |
 
 ## Shortcuts
 

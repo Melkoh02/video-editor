@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import { nextSample, sampleClips, sampleSources } from '../sample/project'
 import * as timeline from './timeline'
 import type { Clip, Source, TextClip, VideoClip } from './timeline'
 
@@ -24,22 +23,25 @@ type State = Doc & {
   future: Doc[]
   /** Consecutive edits with the same key (one drag, one slider) undo as one. */
   editKey: string | null
+  /** What is being opened, while files load. */
+  opening: string | null
+  notice: string | null
 }
 
-const emptyStart = location.hash === '#empty'
-
 export const useEditor = create<State>(() => ({
-  name: emptyStart ? 'Untitled' : 'Coast weekend',
-  sources: sampleSources,
-  clips: emptyStart ? [] : sampleClips,
+  name: 'Untitled',
+  sources: {},
+  clips: [],
   aspect: '16:9',
   selectedId: null,
-  time: emptyStart ? 0 : 2.4,
+  time: 0,
   playing: false,
   zoom: null,
   past: [],
   future: [],
   editKey: null,
+  opening: null,
+  notice: null,
 }))
 
 const { getState: get, setState: set } = useEditor
@@ -82,6 +84,13 @@ export const select = (selectedId: string | null) => set({ selectedId })
 export const setZoom = (zoom: number | null) => set({ zoom })
 export const setAspect = (aspect: Aspect) => edit({ aspect })
 export const rename = (name: string) => set({ name })
+export const notify = (notice: string | null) => set({ notice })
+
+/** Remove every clip. It is one edit, so undo brings the project back. */
+export function startOver() {
+  edit({ clips: [] })
+  set({ selectedId: null, time: 0, playing: false, name: 'Untitled', notice: 'Project cleared. Undo brings the clips back.' })
+}
 
 export function seek(time: number) {
   set((s) => ({ time: Math.min(Math.max(0, time), timeline.totalDuration(s.clips)) }))
@@ -94,15 +103,6 @@ export function togglePlay() {
   set({ playing: !playing, time: !playing && time >= end - FRAME ? 0 : time })
 }
 export const pause = () => set({ playing: false })
-
-/** Stand-in for picking a file: puts the next sample at the end of the bottom layer. */
-export function addVideo() {
-  const { clips } = get()
-  const start = timeline.totalDuration(clips.filter((c) => c.track === 0))
-  const clip = nextSample(newId(), start, clips)
-  edit({ clips: [...clips, clip] })
-  set({ selectedId: clip.id, time: start })
-}
 
 export function addText() {
   const { clips, time } = get()

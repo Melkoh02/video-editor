@@ -1,8 +1,10 @@
 import { Plus } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { addVideo, ASPECTS, edit, select, useEditor, useSelected } from '../editor/store'
-import { clipRect, drawPicture, type Size } from '../editor/picture'
-import { isActive, type Clip } from '../editor/timeline'
+import { pickFiles } from '../editor/project'
+import { ASPECTS, edit, select, useEditor, useSelected } from '../editor/store'
+import { clipRect, drawPicture, loadTextFont, type Size } from '../editor/picture'
+import { isActive, visibleTime, type Clip } from '../editor/timeline'
+import { onFrame, previewFrame } from '../media/preview'
 import { drag, dragKey } from './drag'
 import { useSize } from './useSize'
 
@@ -24,28 +26,31 @@ export function Stage() {
     ctx.canvas.width = Math.round(size.width * density)
     ctx.canvas.height = Math.round(size.height * density)
     const draw = () => {
-      const { clips, sources, time } = useEditor.getState()
+      const { clips, sources, time: playhead } = useEditor.getState()
+      const time = visibleTime(clips, playhead)
       ctx.setTransform(density, 0, 0, density, 0, 0)
-      drawPicture(ctx, clips, sources, time, size)
+      drawPicture(ctx, clips, sources, time, size, (clip) => previewFrame(clip, time))
     }
     draw()
     // Text is measured and drawn with the web font once it arrives.
     let live = true
-    document.fonts.load('700 20px "Hanken Grotesk Variable"').then(() => live && draw())
+    loadTextFont().then(() => live && draw())
     const unsubscribe = useEditor.subscribe(draw)
+    const stopFrames = onFrame(draw)
     return () => {
       live = false
       unsubscribe()
+      stopFrames()
     }
   }, [width, ratio, empty])
 
   return (
     <main className="stage" ref={area}>
       {empty ? (
-        <button type="button" className="empty" onClick={addVideo}>
+        <button type="button" className="empty" onClick={pickFiles}>
           <Plus />
-          <strong>Add your first video</strong>
-          <span>Or drop files anywhere. They stay on this device.</span>
+          <strong>Add your videos</strong>
+          <span>Or drop them anywhere. They stay on this device.</span>
         </button>
       ) : (
         <div className="picture" style={frame} onPointerDown={(event) => pickClip(event, frame)}>
@@ -59,7 +64,8 @@ export function Stage() {
 
 /** Select the top clip under the pointer, then let the same press drag it. */
 function pickClip(event: PointerEvent<HTMLElement>, frame: Size) {
-  const { clips, sources, time } = useEditor.getState()
+  const { clips, sources, time: playhead } = useEditor.getState()
+  const time = visibleTime(clips, playhead)
   const box = event.currentTarget.getBoundingClientRect()
   const x = event.clientX - box.left
   const y = event.clientY - box.top
@@ -107,11 +113,11 @@ function dragSize(event: PointerEvent, clip: Clip, centre: { x: number; y: numbe
 function Selection({ frame }: { frame: Size }) {
   const clip = useSelected()
   const sources = useEditor((s) => s.sources)
-  const visible = useEditor((s) => !!clip && isActive(clip, s.time))
+  const visible = useEditor((s) => !!clip && isActive(clip, visibleTime(s.clips, s.time)))
   const box = useRef<HTMLDivElement>(null)
   const [, fontReady] = useState(false)
   useEffect(() => {
-    document.fonts.ready.then(() => fontReady(true))
+    loadTextFont().then(() => fontReady(true))
   }, [])
   if (!clip || !visible) return null
   const rect = clipRect(clip, sources, frame)

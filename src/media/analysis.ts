@@ -1,0 +1,80 @@
+import { create } from 'zustand'
+import type { Source } from '../editor/timeline'
+import { frameSink, mediaOf } from './library'
+import { AudioBufferSink } from 'mediabunny'
+
+/** Small pictures and sound levels for the timeline, filled in as they are read. */
+export type Analysis = {
+  thumbs: (CanvasImageSource | undefined)[]
+  /** Seconds between thumbs. */
+  step: number
+  /** Loudness from 0 to 1, `LEVELS` per second. */
+  levels: Float32Array
+}
+export const LEVELS = 40
+const THUMB = 160
+const MAX_THUMBS = 90
+
+const analyses = new Map<string, Analysis>()
+export const analysisOf = (sourceId: string) => analyses.get(sourceId)
+
+/** Goes up whenever there is more to draw. */
+const useVersion = create<Record<string, number>>(() => ({}))
+export const useAnalysisVersion = (sourceId: string) => useVersion((s) => s[sourceId] ?? 0)
+const publish = (id: string) => useVersion.setState((s) => ({ [id]: (s[id] ?? 0) + 1 }))
+
+let queue: Promise<unknown> = Promise.resolve()
+
+/** One file at a time, so the preview keeps enough of the decoder. */
+export function analyse(source: Source) {
+  const count = Math.min(MAX_THUMBS, Math.max(1, Math.ceil(source.duration)))
+  const analysis: Analysis = {
+    thumbs: [],
+    step: source.duration / count,
+    levels: new Float32Array(Math.ceil(source.duration * LEVELS)),
+  }
+  analyses.set(source.id, analysis)
+  queue = queue
+    .then(() => readThumbs(source, analysis, count))
+    .then(() => readLevels(source, analysis))
+    .catch((error) => console.warn(`Couldn't finish reading ${source.name}`, error))
+}
+
+async function readThumbs(source: Source, analysis: Analysis, count: number) {
+  const media = mediaOf(source.id)!
+  const times = Array.from({ length: count }, (_, i) => media.origin + i * analysis.step)
+  let index = 0
+  for await (const frame of frameSink(media, source, THUMB).canvasesAtTimestamps(times)) {
+    analysis.thumbs[index++] = frame?.canvas
+    if (index < 8 || index % 8 === 0) publish(source.id)
+  }
+  publish(source.id)
+}
+
+async function readLevels(source: Source, analysis: Analysis) {
+  const media = mediaOf(source.id)!
+  if (!media.audio) return
+  let published = performance.now()
+  for await (const { buffer, timestamp } of new AudioBufferSink(media.audio).buffers()) {
+    const samples = buffer.getChannelData(0)
+    const start = (timestamp - media.origin) * LEVELS
+    const perSample = LEVELS / buffer.sampleRate
+    for (let i = 0; i < samples.length; i += 4) {
+      const slot = Math.floor(start + i * perSample)
+      if (slot < 0 || slot >= analysis.levels.length) continue
+      const level = Math.abs(samples[i])
+      if (level > analysis.levels[slot]) analysis.levels[slot] = level
+    }
+    if (performance.now() - published > 400) {
+      published = performance.now()
+      publish(source.id)
+    }
+  }
+  publish(source.id)
+}
+
+export function thumbAt(sourceId: string, seconds: number) {
+  const analysis = analyses.get(sourceId)
+  if (!analysis?.thumbs.length) return undefined
+  return analysis.thumbs[Math.min(analysis.thumbs.length - 1, Math.max(0, Math.round(seconds / analysis.step)))]
+}

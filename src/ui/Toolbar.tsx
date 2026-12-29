@@ -1,7 +1,8 @@
 import { Copy, Gauge, Pause, Play, Plus, Scan, SquareSplitHorizontal, Trash2, Type, Volume2, VolumeX } from 'lucide-react'
 import {
-  addText, addVideo, duplicate, remove, setSpeed, split, togglePlay, updateText, updateVideo, useEditor, useSelected,
+  addText, duplicate, remove, setSpeed, split, togglePlay, updateText, updateVideo, useEditor, useSelected,
 } from '../editor/store'
+import { pickFiles } from '../editor/project'
 import { splitTarget, totalDuration, type TextClip, type VideoClip } from '../editor/timeline'
 import { Choice, Slider } from './controls'
 import { formatTime } from './format'
@@ -37,7 +38,7 @@ export function Actions() {
   const video = clip?.kind === 'video' ? clip : undefined
   return (
     <div className="actions" data-selected={!!clip} role="toolbar" aria-label="Editing">
-      <button type="button" className="tool adds" title="Add video" onClick={addVideo}>
+      <button type="button" className="tool adds" title="Add videos" onClick={pickFiles}>
         <Plus />
         <span>Add</span>
       </button>
@@ -87,12 +88,13 @@ function SpeedMenu({ clip }: VideoMenu) {
 }
 
 function VolumeMenu({ clip }: VideoMenu) {
+  const silent = useEditor((s) => !!clip && !s.sources[clip.sourceId].hasSound)
   const volume = clip?.volume ?? 1
   const muted = clip?.muted ?? false
   const percent = `${Math.round(volume * 100)}%`
   const change = (value: Partial<VideoClip>, key: string) => clip && updateVideo(clip.id, value, key)
   return (
-    <Menu label="Volume" disabled={!clip} trigger={<>{muted ? <VolumeX /> : <Volume2 />}<span>{muted ? 'Muted' : percent}</span></>}>
+    <Menu label={silent ? 'Volume: this video has no sound' : 'Volume'} disabled={!clip || silent} trigger={<>{muted || silent ? <VolumeX /> : <Volume2 />}<span>{silent ? 'No sound' : muted ? 'Muted' : percent}</span></>}>
       <Slider
         label="Level" min={0} max={2} step={0.05} value={volume} display={percent}
         onChange={(value) => change({ volume: value, muted: false }, 'volume')}

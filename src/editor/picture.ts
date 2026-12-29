@@ -1,4 +1,3 @@
-import { drawScene } from '../sample/scenes'
 import { isActive, type Clip, type Source, type TextClip, type VideoClip } from './timeline'
 
 export type Size = { width: number; height: number }
@@ -6,6 +5,8 @@ export type Rect = Size & { x: number; y: number }
 
 const FONT = '"Hanken Grotesk Variable", sans-serif'
 const LINE_HEIGHT = 1.12
+
+export const loadTextFont = () => document.fonts.load(`700 20px ${FONT}`).catch(() => [])
 
 const centred = (width: number, height: number, clip: Clip, frame: Size): Rect => ({
   x: frame.width * (0.5 + clip.x) - width / 2,
@@ -62,6 +63,7 @@ export function drawPicture(
   sources: Record<string, Source>,
   time: number,
   frame: Size,
+  frameOf: (clip: VideoClip) => CanvasImageSource | undefined,
 ) {
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, frame.width, frame.height)
@@ -70,7 +72,8 @@ export function drawPicture(
       drawText(ctx, clip, frame)
       continue
     }
-    const seconds = clip.offset + (time - clip.start) * clip.speed
-    drawScene(ctx, clip.sourceId, seconds, clipRect(clip, sources, frame))
+    const image = frameOf(clip)
+    const { x, y, width, height } = clipRect(clip, sources, frame)
+    if (image) ctx.drawImage(image, x, y, width, height)
   }
 }
