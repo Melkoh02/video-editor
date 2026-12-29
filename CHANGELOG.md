@@ -2,6 +2,14 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-12-29
+
+Snip has its own address: https://snip.melkoh.dev
+
+### Changed
+
+- **Breaking:** Snip moved to https://snip.melkoh.dev, and the old address redirects there. Browsers keep projects per address, so projects saved at the old one don't appear at the new one. If you installed the app, remove it and install it again from the new address
+
 ## [1.3.0] - 2026-12-29
 
 The editor has a name: Snip.
@@ -77,6 +85,7 @@ A complete rebuild as a small, focused editor.
 
 - The previous interface and engine, including keyframes, transitions, colour effects and image or audio clips. Projects saved in the old version don't open in this one.
 
+[2.0.0]: https://github.com/Melkoh02/video-editor/releases/tag/v2.0.0
 [1.3.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.1.0
