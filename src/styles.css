@@ -96,7 +96,9 @@ svg { width: 18px; height: 18px; stroke-width: 1.75; flex: none; }
 .name:hover, .name:focus { background: var(--raised); }
 .shape { display: inline-block; flex: none; border: 1.75px solid currentColor; border-radius: 2px; }
 
-.push { flex: 1; }
+/* A long name gives way, not the buttons. */
+.header > :not(.name) { flex: none; }
+.header > .push { flex: 1; }
 .wide:has(svg) { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .projects { padding: 0; color: var(--quiet); }
 .projects-list { display: grid; gap: 2px; max-height: min(380px, 50dvh); margin: 0 -8px -6px; padding: 0; overflow: auto; list-style: none; scrollbar-width: thin; scrollbar-color: #555 transparent; }
