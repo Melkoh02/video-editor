@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import { useEditor } from '../editor/store'
-import { exportRate, ExportProblem, exportVideo } from '../media/export'
+import { notify, useEditor } from '../editor/store'
+import { exportFrame, exportRate, ExportProblem, exportVideo } from '../media/export'
 
 /** The current export. Lives outside the panel, so closing the panel doesn't stop it. */
 type State =
@@ -18,6 +18,20 @@ export function saveToDisk(file: File) {
   const link = Object.assign(document.createElement('a'), { href: url, download: file.name })
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+const fileName = (name: string, ending: string) => `${name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'video'}${ending}`
+
+/** Save what is under the playhead as a picture. */
+export async function saveFrame(width: number, height: number) {
+  const { clips, sources, time, name } = useEditor.getState()
+  try {
+    const blob = await exportFrame(clips, sources, time, width, height)
+    saveToDisk(new File([blob], fileName(name, `-${time.toFixed(2)}s.png`), { type: 'image/png' }))
+  } catch (error) {
+    console.error(error)
+    notify('This frame couldn’t be saved.')
+  }
 }
 
 export async function startExport(width: number, height: number, bitrate: number) {
@@ -38,8 +52,7 @@ export async function startExport(width: number, height: number, bitrate: number
         if (progress !== shown && !controller.signal.aborted) setJob({ status: 'running', progress: (shown = progress), cancel })
       },
     })
-    const safeName = name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'video'
-    const file = new File([blob], `${safeName}.mp4`, { type: 'video/mp4' })
+    const file = new File([blob], fileName(name, '.mp4'), { type: 'video/mp4' })
     setJob({ status: 'done', file })
     saveToDisk(file)
   } catch (error) {

@@ -2,7 +2,9 @@
 
 export type Source = {
   id: string
+  kind: 'video' | 'audio' | 'image'
   name: string
+  /** Infinity for a photo. */
   duration: number
   width: number
   height: number
@@ -14,37 +16,62 @@ export type Source = {
 
 type Placement = {
   id: string
-  /** 0 is the bottom layer. Higher layers cover lower ones. */
+  /** 0 is the bottom picture layer and higher layers cover it. Sound sits below, on -1 and down. */
   track: number
   start: number
   duration: number
-  /** Offset from the centre of the picture, as a fraction of its width and height. */
-  x: number
-  y: number
+  /** Seconds. */
+  fadeIn: number
+  fadeOut: number
 }
 
-export type VideoClip = Placement & {
-  kind: 'video'
+/** Offset from the centre of the picture, as a fraction of its width and height. */
+type Position = { x: number; y: number }
+
+type Framing = Position & {
+  fit: 'fit' | 'fill'
+  scale: number
+  /** Quarter turns clockwise. */
+  turns: number
+  flipped: boolean
+}
+
+type Footage = {
   sourceId: string
   /** Seconds into the source where the clip begins. */
   offset: number
   speed: number
   volume: number
   muted: boolean
-  fit: 'fit' | 'fill'
-  scale: number
 }
 
-export type TextClip = Placement & {
-  kind: 'text'
-  text: string
-  /** Fraction of the picture's shorter side. */
-  size: number
-  color: string
-  plate: boolean
-}
+export type VideoClip = Placement & Framing & Footage & { kind: 'video' }
+export type AudioClip = Placement & Footage & { kind: 'audio' }
+export type ImageClip = Placement & Framing & { kind: 'image'; sourceId: string }
+export type TextClip = Placement &
+  Position & {
+    kind: 'text'
+    text: string
+    /** Fraction of the picture's shorter side. */
+    size: number
+    color: string
+    plate: boolean
+  }
 
-export type Clip = VideoClip | TextClip
+/** Clips that run through a file, and so have a speed and a volume. */
+export type PlayedClip = VideoClip | AudioClip
+/** Clips made of a rectangle of pixels. */
+export type PixelClip = VideoClip | ImageClip
+export type PictureClip = PixelClip | TextClip
+export type Clip = PictureClip | AudioClip
+
+export const isPlayed = (clip: Clip): clip is PlayedClip => clip.kind === 'video' || clip.kind === 'audio'
+export const isPixels = (clip: Clip): clip is PixelClip => clip.kind === 'video' || clip.kind === 'image'
+export const isPicture = (clip: Clip): clip is PictureClip => clip.kind !== 'audio'
+
+export const NO_FADE = { fadeIn: 0, fadeOut: 0 }
+export const PLAIN_FRAMING = { fit: 'fit', scale: 1, x: 0, y: 0, turns: 0, flipped: false } as const
+export const PLAIN_FOOTAGE = { offset: 0, speed: 1, volume: 1, muted: false }
 
 export const MIN_DURATION = 0.1
 const EPSILON = 1e-6
@@ -56,7 +83,16 @@ export const totalDuration = (clips: Clip[]) => Math.max(0, ...clips.map(endOf))
 /** At the very end no clip is active, so the last frame stays in view instead. */
 export const visibleTime = (clips: Clip[], time: number) => Math.max(0, Math.min(time, totalDuration(clips) - 0.001))
 
+/** How many layers there are for pictures, and for sound below them. */
 export const trackCount = (clips: Clip[]) => Math.max(0, ...clips.map((c) => c.track + 1))
+export const soundTrackCount = (clips: Clip[]) => Math.max(0, ...clips.map((c) => -c.track))
+
+/** How visible, or loud, a clip's fades leave it at a moment: 0 to 1. */
+export function fadeLevel(clip: Clip, time: number): number {
+  const rising = clip.fadeIn > 0 ? (time - clip.start) / clip.fadeIn : 1
+  const falling = clip.fadeOut > 0 ? (endOf(clip) - time) / clip.fadeOut : 1
+  return Math.max(0, Math.min(1, rising, falling))
+}
 
 export const isActive = (clip: Clip, time: number) => time >= clip.start && time < endOf(clip)
 
@@ -85,7 +121,36 @@ function pushRight(ordered: Clip[], from: number): Map<string, number> {
 /** Remove layers that no longer hold anything. */
 export function dropEmptyTracks(clips: Clip[]): Clip[] {
   const used = [...new Set(clips.map((c) => c.track))].sort((a, b) => a - b)
-  return clips.map((c) => ({ ...c, track: used.indexOf(c.track) }))
+  const pictures = used.filter((track) => track >= 0)
+  const sounds = used.filter((track) => track < 0).reverse()
+  return clips.map((c) => ({
+    ...c,
+    track: c.track >= 0 ? pictures.indexOf(c.track) : -1 - sounds.indexOf(c.track),
+  }))
+}
+
+/**
+ * After clips on the bottom layer moved, bring along what was placed over them:
+ * titles and overlays that start during a clip, and sound separated from it.
+ */
+function carryAlong(before: Clip[], after: Clip[], exceptId?: string): Clip[] {
+  const bottom = onTrack(before, 0)
+  const now = new Map(after.map((c) => [c.id, c]))
+  const touched = new Set<number>()
+  const carried = after.map((c) => {
+    if (c.track === 0 || c.id === exceptId) return c
+    const under = bottom.find((b) => isActive(b, c.start))
+    if (!under || now.get(under.id)?.track !== 0) return c
+    const separated = c.kind === 'audio' && under.kind === 'video' && c.sourceId === under.sourceId
+    if (c.kind === 'audio' && !separated) return c
+    const shift = now.get(under.id)!.start - under.start
+    if (Math.abs(shift) < EPSILON) return c
+    touched.add(c.track)
+    return { ...c, start: Math.max(0, c.start + shift) }
+  })
+  const starts = new Map<string, number>()
+  for (const track of touched) for (const [id, start] of pushRight(onTrack(carried, track), 0)) starts.set(id, start)
+  return withStarts(carried, starts)
 }
 
 /**
@@ -108,7 +173,7 @@ export function moveClip(
   const joinsRowEnd = sameTrack && others.length > 0 && Math.abs(wanted - rowEnd) < EPSILON
 
   if (isFree(others, wanted, clip.duration) && !joinsRowEnd) {
-    return clips.map((c) => (c.id === id ? { ...c, track, start: wanted } : c))
+    return carryAlong(clips, clips.map((c) => (c.id === id ? { ...c, track, start: wanted } : c)), id)
   }
 
   const index = joinsRowEnd
@@ -125,7 +190,7 @@ export function moveClip(
   const starts = new Map(closed.map((c) => [c.id, c.start]))
   for (const [key, value] of pushRight(closed.slice(index), landed + clip.duration)) starts.set(key, value)
   starts.set(id, landed)
-  return withStarts(clips, starts).map((c) => (c.id === id ? { ...c, track } : c))
+  return carryAlong(clips, withStarts(clips, starts).map((c) => (c.id === id ? { ...c, track } : c)), id)
 }
 
 /** Drag one edge of a clip, stopping at its neighbours and at the ends of its footage. */
@@ -144,18 +209,18 @@ export function trimClip(
   if (edge === 'start') {
     const before = others.filter((c) => endOf(c) <= clip.start + EPSILON)
     let earliest = totalDuration(before)
-    if (clip.kind === 'video') earliest = Math.max(earliest, clip.start - clip.offset / clip.speed)
+    if (isPlayed(clip)) earliest = Math.max(earliest, clip.start - clip.offset / clip.speed)
     const start = Math.min(Math.max(time, earliest), end - MIN_DURATION)
     return clips.map((c) => {
       if (c.id !== id) return c
       const trimmed = { ...c, start, duration: end - start }
-      if (trimmed.kind === 'video') trimmed.offset = Math.max(0, trimmed.offset + (start - clip.start) * trimmed.speed)
+      if (isPlayed(trimmed)) trimmed.offset = Math.max(0, trimmed.offset + (start - clip.start) * trimmed.speed)
       return trimmed
     })
   }
 
   let latest = others.find((c) => c.start >= end - EPSILON)?.start ?? Infinity
-  if (clip.kind === 'video') latest = Math.min(latest, clip.start + (sourceDuration - clip.offset) / clip.speed)
+  if (isPlayed(clip)) latest = Math.min(latest, clip.start + (sourceDuration - clip.offset) / clip.speed)
   const newEnd = Math.max(Math.min(time, latest), clip.start + MIN_DURATION)
   return clips.map((c) => (c.id === id ? { ...c, duration: newEnd - c.start } : c))
 }
@@ -172,9 +237,9 @@ export function splitTarget(clips: Clip[], selectedId: string | null, time: numb
 export function splitClip(clips: Clip[], id: string, time: number, newId: string): Clip[] {
   return clips.flatMap((c) => {
     if (c.id !== id) return [c]
-    const left = { ...c, duration: time - c.start }
-    const right = { ...c, id: newId, start: time, duration: endOf(c) - time }
-    if (right.kind === 'video') right.offset += left.duration * right.speed
+    const left = { ...c, duration: time - c.start, fadeOut: 0 }
+    const right = { ...c, id: newId, start: time, duration: endOf(c) - time, fadeIn: 0 }
+    if (isPlayed(right)) right.offset += left.duration * right.speed
     return [left, right]
   })
 }
@@ -182,14 +247,15 @@ export function splitClip(clips: Clip[], id: string, time: number, newId: string
 /** Change speed. The clip gets shorter or longer and the rest of its layer follows. */
 export function setSpeed(clips: Clip[], id: string, speed: number): Clip[] {
   const clip = clips.find((c) => c.id === id)
-  if (clip?.kind !== 'video') return clips
+  if (!clip || !isPlayed(clip)) return clips
   const duration = (clip.duration * clip.speed) / speed
   const shift = duration - clip.duration
-  return clips.map((c) => {
+  const changed = clips.map((c) => {
     if (c.id === id) return { ...clip, speed, duration }
     const follows = c.track === clip.track && c.start >= endOf(clip) - EPSILON
     return follows ? { ...c, start: c.start + shift } : c
   })
+  return carryAlong(clips, changed)
 }
 
 export function duplicateClip(clips: Clip[], id: string, newId: string): Clip[] {
@@ -197,7 +263,7 @@ export function duplicateClip(clips: Clip[], id: string, newId: string): Clip[] 
   if (!clip) return clips
   const copy = { ...clip, id: newId, start: endOf(clip) }
   const later = onTrack(clips, clip.track, id).filter((c) => c.start >= endOf(clip) - EPSILON)
-  return [...withStarts(clips, pushRight(later, endOf(copy))), copy]
+  return [...carryAlong(clips, withStarts(clips, pushRight(later, endOf(copy)))), copy]
 }
 
 export type Gap = { start: number; end: number }
@@ -219,15 +285,38 @@ export function closeGap(clips: Clip[], gap: Gap): Clip[] {
     c.start >= gap.end - EPSILON ? { ...c, start: c.start - (gap.end - gap.start) } : c,
   )
   const starts = new Map<string, number>()
-  for (let track = 0; track < trackCount(clips); track++) {
+  for (const track of new Set(clips.map((c) => c.track))) {
     for (const [id, start] of pushRight(onTrack(shifted, track), 0)) starts.set(id, start)
   }
   return withStarts(shifted, starts)
 }
 
-/** The lowest layer with room for a clip at this time, starting from `from`. */
+/** Delete a clip and pull what follows into its place. */
+export function rippleDelete(clips: Clip[], id: string): Clip[] {
+  const clip = clips.find((c) => c.id === id)
+  if (!clip) return clips
+  const rest = clips.filter((c) => c.id !== id)
+  if (clip.track === 0) return closeGap(rest, { start: clip.start, end: endOf(clip) })
+  return rest.map((c) =>
+    c.track === clip.track && c.start >= endOf(clip) - EPSILON ? { ...c, start: c.start - clip.duration } : c,
+  )
+}
+
+/** The nearest layer with room at this time: upwards from `from` for pictures, downwards for sound. */
 export function freeTrack(clips: Clip[], start: number, duration: number, from: number): number {
   let track = from
-  while (!isFree(onTrack(clips, track), start, duration)) track++
+  while (!isFree(onTrack(clips, track), start, duration)) track += from < 0 ? -1 : 1
   return track
+}
+
+/** Move a video's sound to a clip of its own, below. */
+export function separateSound(clips: Clip[], id: string, newId: string): Clip[] {
+  const clip = clips.find((c) => c.id === id)
+  if (clip?.kind !== 'video') return clips
+  const { sourceId, offset, speed, volume, start, duration, fadeIn, fadeOut } = clip
+  const track = freeTrack(clips, start, duration, -1)
+  return [
+    ...clips.map((c) => (c.id === id ? { ...clip, muted: true } : c)),
+    { id: newId, kind: 'audio', sourceId, offset, speed, volume, muted: false, start, duration, fadeIn, fadeOut, track },
+  ]
 }

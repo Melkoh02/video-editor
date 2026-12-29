@@ -3,7 +3,7 @@ import { ASPECTS, pause, useEditor } from '../editor/store'
 import { totalDuration } from '../editor/timeline'
 import { exportRate } from '../media/export'
 import { Choice } from './controls'
-import { resetExport, saveToDisk, startExport, useExport } from './exporting'
+import { resetExport, saveFrame, saveToDisk, startExport, useExport } from './exporting'
 import { formatTime } from './format'
 import { Menu } from './Menu'
 
@@ -95,6 +95,7 @@ function Settings({ quality, setQuality }: { quality: Quality; setQuality: (qual
       >
         Export video
       </button>
+      <button type="button" className="wide" onClick={() => saveFrame(width, height)}>Save this frame as a picture</button>
     </>
   )
 }

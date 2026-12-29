@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { addFiles, pickerId } from './editor/project'
 import { startPreview } from './media/preview'
+import { Shortcuts } from './ui/Shortcuts'
 import { Header } from './ui/Header'
 import { Notice } from './ui/Notice'
 import { Stage } from './ui/Stage'
@@ -26,10 +27,11 @@ export function App() {
       <Timeline />
       <Actions />
       <Notice />
+      <Shortcuts />
       <input
         id={pickerId}
         type="file"
-        accept="video/*"
+        accept="video/*,audio/*,image/*"
         multiple
         hidden
         onChange={(event) => {

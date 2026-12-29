@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import * as timeline from './timeline'
-import type { Clip, Source, TextClip, VideoClip } from './timeline'
+import type { AudioClip, Clip, ImageClip, Source, TextClip, VideoClip } from './timeline'
 
 export const ASPECTS = { '16:9': 16 / 9, '9:16': 9 / 16, '1:1': 1, '4:5': 4 / 5 }
 export type Aspect = keyof typeof ASPECTS
@@ -107,10 +107,10 @@ export const pause = () => set({ playing: false })
 export function addText() {
   const { clips, time } = get()
   const duration = 3
-  const from = clips.some((c) => c.kind === 'video') ? 1 : 0
+  const from = clips.some(timeline.isPixels) ? 1 : 0
   const clip: TextClip = {
     id: newId(), kind: 'text', text: 'Your text', track: timeline.freeTrack(clips, time, duration, from),
-    start: time, duration, x: 0, y: 0, size: 0.12, color: '#ffffff', plate: false,
+    start: time, duration, x: 0, y: 0, size: 0.12, color: '#ffffff', plate: false, ...timeline.NO_FADE,
   }
   edit({ clips: [...clips, clip] })
   select(clip.id)
@@ -125,6 +125,21 @@ export function split() {
   select(id)
 }
 
+/** Cut away everything before, or after, the playhead. */
+export function trimToPlayhead(edge: 'start' | 'end') {
+  const { clips, selectedId, time } = get()
+  const target = timeline.splitTarget(clips, selectedId, time)
+  if (!target) return
+  edit({ clips: timeline.trimClip(clips, target.id, edge, time) })
+  select(target.id)
+}
+
+export function separateSound(id: string) {
+  const sound = newId()
+  edit({ clips: timeline.separateSound(get().clips, id, sound) })
+  select(sound)
+}
+
 export function duplicate() {
   const { clips, selectedId } = get()
   if (!selectedId) return
@@ -133,10 +148,11 @@ export function duplicate() {
   select(id)
 }
 
-export function remove() {
+export function remove({ ripple = false } = {}) {
   const { clips, selectedId } = get()
   if (!selectedId) return
-  edit({ clips: timeline.dropEmptyTracks(clips.filter((c) => c.id !== selectedId)) })
+  const rest = ripple ? timeline.rippleDelete(clips, selectedId) : clips.filter((c) => c.id !== selectedId)
+  edit({ clips: timeline.dropEmptyTracks(rest) })
   select(null)
   seek(get().time)
 }
@@ -150,14 +166,11 @@ export function setSpeed(id: string, speed: number) {
   edit({ clips: timeline.setSpeed(get().clips, id, speed) }, `speed:${id}`)
 }
 
-export function updateVideo(id: string, change: Partial<VideoClip>, key: string) {
-  update(id, 'video', change, key)
-}
-export function updateText(id: string, change: Partial<TextClip>, key: string) {
-  update(id, 'text', change, key)
-}
-function update(id: string, kind: Clip['kind'], change: Partial<Clip>, key: string) {
-  const clips = get().clips.map((c) => (c.id === id && c.kind === kind ? ({ ...c, ...change } as Clip) : c))
+type AnyChange = Partial<VideoClip> | Partial<AudioClip> | Partial<ImageClip> | Partial<TextClip>
+
+/** Change a clip's settings. Changes with the same key in a row undo as one. */
+export function update(id: string, change: AnyChange, key: string) {
+  const clips = get().clips.map((c) => (c.id === id ? ({ ...c, ...change } as Clip) : c))
   edit({ clips }, `${key}:${id}`)
 }
 
