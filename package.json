@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.2.0",
   "type": "module",
-  "homepage": "https://Melkoh02.github.io/video-editor",
+  "homepage": "https://snip.melkoh.dev",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
