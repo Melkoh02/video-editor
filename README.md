@@ -2,7 +2,7 @@
 
 A small video editor that runs in the browser, for quick jobs with one or more videos: cut, trim, rearrange, add a title or music, export. Made for desktop first, and usable on a phone.
 
-**[Open Snip](https://melkoh02.github.io/video-editor/)**
+**[Open Snip](https://snip.melkoh.dev/)**
 
 Your files never leave your device: everything is read, edited and exported in the browser. Projects are saved as you work, in that browser only; the arrow next to the project's name lists them.
 
