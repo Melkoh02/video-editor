@@ -6,6 +6,8 @@ export type Source = {
   duration: number
   width: number
   height: number
+  fps: number
+  hasSound: boolean
   /** Every piece cut from this file wears this colour on the timeline. */
   color: string
 }
@@ -50,6 +52,9 @@ const EPSILON = 1e-6
 export const endOf = (clip: Clip) => clip.start + clip.duration
 
 export const totalDuration = (clips: Clip[]) => Math.max(0, ...clips.map(endOf))
+
+/** At the very end no clip is active, so the last frame stays in view instead. */
+export const visibleTime = (clips: Clip[], time: number) => Math.max(0, Math.min(time, totalDuration(clips) - 0.001))
 
 export const trackCount = (clips: Clip[]) => Math.max(0, ...clips.map((c) => c.track + 1))
 

@@ -10,6 +10,7 @@ import {
   splitClip,
   splitTarget,
   trimClip,
+  visibleTime,
   type Clip,
   type VideoClip,
 } from './timeline'
@@ -84,6 +85,12 @@ it('closing a gap moves every layer after it', () => {
   const [gap] = findGaps(clips)
   expect(gap).toEqual({ start: 2, end: 5 })
   expect(layout(closeGap(clips, gap))).toEqual({ a: [0, 0, 2], b: [0, 2, 2], t: [1, 2.5, 1] })
+})
+
+it('keeps the last frame in view at the end', () => {
+  expect(visibleTime(row, 10)).toBeCloseTo(9.999)
+  expect(visibleTime(row, 3)).toBe(3)
+  expect(visibleTime([], 0)).toBe(0)
 })
 
 it('finds and tidies layers', () => {

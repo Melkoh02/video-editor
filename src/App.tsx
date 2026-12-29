@@ -1,13 +1,15 @@
-import { addVideo } from './editor/store'
+import { useEffect } from 'react'
+import { addFiles, pickerId } from './editor/project'
+import { startPreview } from './media/preview'
 import { Header } from './ui/Header'
+import { Notice } from './ui/Notice'
 import { Stage } from './ui/Stage'
 import { Timeline } from './ui/Timeline'
 import { Actions, Transport } from './ui/Toolbar'
-import { usePlayback } from './ui/usePlayback'
 import { useShortcuts } from './ui/useShortcuts'
 
 export function App() {
-  usePlayback()
+  useEffect(startPreview, [])
   useShortcuts()
   return (
     <div
@@ -15,7 +17,7 @@ export function App() {
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault()
-        addVideo()
+        addFiles([...event.dataTransfer.files])
       }}
     >
       <Header />
@@ -23,6 +25,18 @@ export function App() {
       <Transport />
       <Timeline />
       <Actions />
+      <Notice />
+      <input
+        id={pickerId}
+        type="file"
+        accept="video/*"
+        multiple
+        hidden
+        onChange={(event) => {
+          addFiles([...(event.target.files ?? [])])
+          event.target.value = ''
+        }}
+      />
     </div>
   )
 }
