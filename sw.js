@@ -3,7 +3,7 @@
  * FILES and VERSION (see vite.config.ts); each release gets a cache of its own.
  */
 const FILES = ["assets/hanken-grotesk-extra-wght-normal-BG6FhH5l.woff2","assets/hanken-grotesk-latin-ext-wght-normal-dVlIs5W7.woff2","assets/hanken-grotesk-latin-wght-normal-BBq6WAQ2.woff2","assets/hanken-grotesk-vietnamese-wght-normal-pcuEjCY6.woff2","assets/index-Bhx3mGAS.css","assets/index-CWFyun6B.js","favicon.svg","icon-192.png","icon-512.png","icon-apple.png","icon-maskable.png","manifest.webmanifest"]
-const VERSION = "909347e036ab"
+const VERSION = "a6edef063328"
 const PREFIX = 'video-editor-'
 const CACHE = PREFIX + VERSION
 const PAGE = './'
@@ -48,8 +48,9 @@ async function openPage(request) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), PATIENCE)
   try {
-    const fresh = await fetch(request.url, { signal: controller.signal })
-    return fresh.ok ? fresh : stored
+    // Left to the browser, a redirect works even if the app has moved to another address.
+    const fresh = await fetch(request.url, { signal: controller.signal, redirect: 'manual' })
+    return fresh.ok || fresh.type === 'opaqueredirect' ? fresh : stored
   } catch {
     return stored
   } finally {
