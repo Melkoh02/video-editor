@@ -2,6 +2,18 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-29
+
+The editor has a name: Snip.
+
+### Changed
+
+- The page, the installed app and the documentation now say Snip. Saved projects are not affected
+
+### Fixed
+
+- A copy kept for offline use now follows the editor if it moves to another address, instead of showing an error page. Open the editor once to get this before the address changes
+
 ## [1.2.0] - 2026-12-29
 
 An editor you can install, with several projects.
@@ -65,6 +77,7 @@ A complete rebuild as a small, focused editor.
 
 - The previous interface and engine, including keyframes, transitions, colour effects and image or audio clips. Projects saved in the old version don't open in this one.
 
+[1.3.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.0.0
