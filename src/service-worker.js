@@ -48,8 +48,9 @@ async function openPage(request) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), PATIENCE)
   try {
-    const fresh = await fetch(request.url, { signal: controller.signal })
-    return fresh.ok ? fresh : stored
+    // Left to the browser, a redirect works even if the app has moved to another address.
+    const fresh = await fetch(request.url, { signal: controller.signal, redirect: 'manual' })
+    return fresh.ok || fresh.type === 'opaqueredirect' ? fresh : stored
   } catch {
     return stored
   } finally {
