@@ -6,6 +6,8 @@ A small video editor that runs in the browser, for quick jobs with one or more v
 
 Your files never leave your device: everything is read, edited and exported in the browser. The current project is remembered in that browser until you start a new one.
 
+It can be installed as an app and then opens without a connection. In Chrome or Edge, choose **Install as an app** in the project menu at the top right. On an iPhone or iPad, use Safari's **Share → Add to Home Screen**.
+
 ## What it does
 
 - Opens several videos (MP4, MOV, WebM, MKV), photos and sound files at once, by picking or dropping them
@@ -42,6 +44,7 @@ npm run dev
 | --- | --- |
 | `src/editor` | Timeline model and edits (pure functions, tested), state, and drawing the picture |
 | `src/ui` | Interface |
+| `src/service-worker.js` | Keeps a copy of the app for opening offline; `vite.config.ts` fills in the file list |
 | `src/media` | Opening files, preview playback, sound, export, and saving in the browser |
 
 ## Shortcuts
