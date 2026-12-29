@@ -2,7 +2,7 @@ import {
   AudioBufferSource, BufferTarget, CanvasSource, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec, Mp4OutputFormat, Output,
 } from 'mediabunny'
 import { drawPicture, loadTextFont } from '../editor/picture'
-import { endOf, isActive, isPlayed, totalDuration, visibleTime, type Clip, type PlayedClip, type Source, type VideoClip } from '../editor/timeline'
+import { endOf, isActive, isPlayed, totalDuration, visibleTime, withBlends, type Clip, type PlayedClip, type Source, type VideoClip } from '../editor/timeline'
 import { clipSound, frameSink, mediaOf, sourceTime } from './library'
 import { RATE, type Stereo } from './sound'
 
@@ -30,7 +30,8 @@ export function exportRate(clips: Clip[], sources: Record<string, Source>) {
 
 /** Render the project to an MP4 in memory. */
 export async function exportVideo(job: Job): Promise<Blob> {
-  const { clips, sources, width, height, fps, bitrate, signal, onProgress } = job
+  const { sources, width, height, fps, bitrate, signal, onProgress } = job
+  const clips = withBlends(job.clips)
   const duration = totalDuration(clips)
   const total = Math.max(1, Math.round(duration * fps))
   const audible = clips.filter(isPlayed).filter((c) => !c.muted && c.volume > 0 && !!mediaOf(c.sourceId)?.audio)
@@ -89,7 +90,8 @@ export async function exportVideo(job: Job): Promise<Blob> {
 }
 
 /** The picture at one moment, at full size, as a PNG. */
-export async function exportFrame(clips: Clip[], sources: Record<string, Source>, playhead: number, width: number, height: number): Promise<Blob> {
+export async function exportFrame(timeline: Clip[], sources: Record<string, Source>, playhead: number, width: number, height: number): Promise<Blob> {
+  const clips = withBlends(timeline)
   const time = visibleTime(clips, playhead)
   const frames = new Map<string, CanvasImageSource>()
   for (const clip of clips) {

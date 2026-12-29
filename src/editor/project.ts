@@ -5,7 +5,7 @@ import { previewFrame } from '../media/preview'
 import { drawPicture } from './picture'
 import { ASPECTS, edit, notify, showProject, useEditor, type Aspect } from './store'
 import {
-  freeTrack, isPixels, NO_FADE, PLAIN_FOOTAGE, PLAIN_FRAMING, totalDuration, visibleTime, type AudioClip, type Clip, type PixelClip, type Source,
+  freeTrack, isPixels, NO_FADE, PLAIN_FOOTAGE, PLAIN_FRAMING, totalDuration, visibleTime, withBlends, type AudioClip, type Clip, type PixelClip, type Source,
 } from './timeline'
 
 const COLORS = ['#74b8ee', '#f0c64a', '#f28a72', '#79cf9f', '#c3a1ee', '#ef93bd', '#a9cf5c', '#6fcfd0']
@@ -93,7 +93,7 @@ async function addInOrder(files: File[]) {
 
 /** Fill in what projects saved by an earlier version don't have. */
 const upgrade = (clip: Clip): Clip =>
-  ({ ...NO_FADE, ...(isPixels(clip) ? { turns: 0, flipped: false } : {}), ...clip }) as Clip
+  ({ ...NO_FADE, ...(isPixels(clip) ? { turns: 0, flipped: false, blend: 0 } : {}), ...clip }) as Clip
 
 export type { SavedProject } from '../media/storage'
 
@@ -206,7 +206,7 @@ function poster({ clips, sources, aspect, time: playhead }: ReturnType<typeof us
   const canvas = Object.assign(document.createElement('canvas'), size)
   const time = visibleTime(clips, playhead)
   try {
-    drawPicture(canvas.getContext('2d')!, clips, sources, time, size, (clip) => previewFrame(clip, time))
+    drawPicture(canvas.getContext('2d')!, withBlends(clips), sources, time, size, (clip) => previewFrame(clip, time))
     return canvas.toDataURL('image/jpeg', 0.7)
   } catch {
     return undefined // Never let the little picture get in the way of saving.

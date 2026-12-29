@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { pickFiles } from '../editor/project'
 import { ASPECTS, edit, select, useEditor, useSelected } from '../editor/store'
 import { clipRect, drawPicture, loadTextFont, type Size } from '../editor/picture'
-import { isActive, isPicture, visibleTime, type Clip, type PictureClip } from '../editor/timeline'
+import { isActive, isPicture, visibleTime, withBlends, type Clip, type PictureClip } from '../editor/timeline'
 import { onFrame, previewFrame } from '../media/preview'
 import { drag, dragKey } from './drag'
 import { useSize } from './useSize'
@@ -29,7 +29,7 @@ export function Stage() {
       const { clips, sources, time: playhead } = useEditor.getState()
       const time = visibleTime(clips, playhead)
       ctx.setTransform(density, 0, 0, density, 0, 0)
-      drawPicture(ctx, clips, sources, time, size, (clip) => previewFrame(clip, time))
+      drawPicture(ctx, withBlends(clips), sources, time, size, (clip) => previewFrame(clip, time))
     }
     draw()
     // Text is measured and drawn with the web font once it arrives.

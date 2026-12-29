@@ -282,6 +282,7 @@ progress::-moz-progress-bar { background: #fff; }
 .clip:active { cursor: grabbing; }
 .clip canvas { display: block; width: 100%; }
 .clip-name { display: block; height: 18px; padding: 0 7px; overflow: hidden; font-size: 12px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.clip-name[data-over='true'] { position: relative; z-index: 1; }
 .clip-name b { margin-left: 6px; }
 .clip[data-kind='text'] .clip-name { height: 100%; font-size: 14px; line-height: var(--clip); padding-inline: 14px; }
 .clip::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }

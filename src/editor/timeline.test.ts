@@ -4,16 +4,19 @@ import {
   dropEmptyTracks,
   duplicateClip,
   fadeLevel,
+  findBlends,
   findGaps,
   freeTrack,
   moveClip,
   rippleDelete,
   separateSound,
+  setFade,
   setSpeed,
   splitClip,
   splitTarget,
   trimClip,
   visibleTime,
+  withBlends,
   type AudioClip,
   type Clip,
   type VideoClip,
@@ -21,7 +24,7 @@ import {
 
 const video = (id: string, start: number, duration: number, extra: Partial<VideoClip> = {}): VideoClip => ({
   id, kind: 'video', sourceId: 's', track: 0, start, duration, offset: 0, speed: 1,
-  volume: 1, muted: false, fit: 'fit', scale: 1, x: 0, y: 0, turns: 0, flipped: false, fadeIn: 0, fadeOut: 0, ...extra,
+  volume: 1, muted: false, fit: 'fit', scale: 1, x: 0, y: 0, turns: 0, flipped: false, blend: 0, fadeIn: 0, fadeOut: 0, ...extra,
 })
 const audio = (id: string, start: number, duration: number, sourceId = 'music'): AudioClip => ({
   id, kind: 'audio', sourceId, track: -1, start, duration, offset: 0, speed: 1, volume: 1, muted: false, fadeIn: 0, fadeOut: 0,
@@ -47,6 +50,34 @@ describe('moveClip', () => {
     expect(layout(moveClip(clips, 'd', 0, 4, 4.5))).toEqual({
       a: [0, 0, 4], d: [0, 4, 3], b: [0, 7, 2], c: [0, 9, 4],
     })
+  })
+})
+
+describe('blends', () => {
+  const blending = setFade(row, 'a', 'blend', 1)
+  it('keeps a clip running under the next one, without moving anything', () => {
+    const played = withBlends(blending)
+    expect(layout(blending)).toEqual(layout(row))
+    expect(layout(played)).toEqual({ a: [0, 0, 5], b: [0, 4, 2], c: [0, 6, 4] })
+    const [a, b] = played
+    for (const time of [4, 4.25, 4.9]) expect(fadeLevel(a, time) + fadeLevel(b, time)).toBeCloseTo(1)
+    expect(fadeLevel(b, 5.5)).toBe(1)
+  })
+  it('is no longer than the next clip, and waits while there is none', () => {
+    expect(findBlends(setFade(row, 'a', 'blend', 3))[0].duration).toBe(2)
+    expect(findBlends(moveClip(blending, 'a', 1, 0, 0))).toEqual([])
+    expect(withBlends(row)).toBe(row)
+  })
+  it('takes the place of the fades at the same cut, and the other way round', () => {
+    const faded = setFade(setFade(row, 'a', 'fadeOut', 1), 'b', 'fadeIn', 1)
+    expect(setFade(faded, 'a', 'blend', 1)).toMatchObject([{ fadeOut: 0, blend: 1 }, { fadeIn: 0 }, {}])
+    expect(setFade(blending, 'a', 'fadeOut', 1)[0]).toMatchObject({ fadeOut: 1, blend: 0 })
+    expect(setFade(blending, 'b', 'fadeIn', 1)[0]).toMatchObject({ blend: 0 })
+  })
+  it('stays at the cut it was made for after a split or a copy', () => {
+    expect(splitClip(blending, 'a', 2, 'x').slice(0, 2)).toMatchObject([{ id: 'a', blend: 0 }, { id: 'x', blend: 1 }])
+    const copied = findBlends(duplicateClip(blending, 'a', 'x'))
+    expect(copied.map((b) => [b.from.id, b.to.id])).toEqual([['x', 'b']])
   })
 })
 
