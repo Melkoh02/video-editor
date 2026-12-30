@@ -2,6 +2,12 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.1.1] - 2026-12-29
+
+### Fixed
+
+- A typo in the MIT license text
+
 ## [2.1.0] - 2026-12-29
 
 ### Added
@@ -95,6 +101,7 @@ A complete rebuild as a small, focused editor.
 
 - The previous interface and engine, including keyframes, transitions, colour effects and image or audio clips. Projects saved in the old version don't open in this one.
 
+[2.1.1]: https://github.com/Melkoh02/video-editor/releases/tag/v2.1.1
 [2.1.0]: https://github.com/Melkoh02/video-editor/releases/tag/v2.1.0
 [2.0.0]: https://github.com/Melkoh02/video-editor/releases/tag/v2.0.0
 [1.3.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.3.0
