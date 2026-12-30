@@ -2,6 +2,16 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-29
+
+### Added
+
+- Soft motion: clips slide to their new places, make room for one you drag and part briefly when split, menus and sheets spring open, and handles pop in. None of it runs when the device asks for reduced motion
+
+### Changed
+
+- The zoom buttons, the mouse wheel and the Fit, Fill and Corner framings move smoothly instead of jumping
+
 ## [2.0.0] - 2026-12-29
 
 Snip has its own address: https://snip.melkoh.dev
@@ -85,6 +95,7 @@ A complete rebuild as a small, focused editor.
 
 - The previous interface and engine, including keyframes, transitions, colour effects and image or audio clips. Projects saved in the old version don't open in this one.
 
+[2.1.0]: https://github.com/Melkoh02/video-editor/releases/tag/v2.1.0
 [2.0.0]: https://github.com/Melkoh02/video-editor/releases/tag/v2.0.0
 [1.3.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Melkoh02/video-editor/releases/tag/v1.2.0
