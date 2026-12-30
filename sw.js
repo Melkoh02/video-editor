@@ -2,8 +2,8 @@
  * Keeps a copy of the app so it opens without a connection. The build fills in
  * FILES and VERSION (see vite.config.ts); each release gets a cache of its own.
  */
-const FILES = ["assets/hanken-grotesk-extra-wght-normal-BG6FhH5l.woff2","assets/hanken-grotesk-latin-ext-wght-normal-dVlIs5W7.woff2","assets/hanken-grotesk-latin-wght-normal-BBq6WAQ2.woff2","assets/hanken-grotesk-vietnamese-wght-normal-pcuEjCY6.woff2","assets/index-Bhx3mGAS.css","assets/index-CWFyun6B.js","favicon.svg","icon-192.png","icon-512.png","icon-apple.png","icon-maskable.png","manifest.webmanifest"]
-const VERSION = "a6edef063328"
+const FILES = ["assets/hanken-grotesk-extra-wght-normal-BG6FhH5l.woff2","assets/hanken-grotesk-latin-ext-wght-normal-dVlIs5W7.woff2","assets/hanken-grotesk-latin-wght-normal-BBq6WAQ2.woff2","assets/hanken-grotesk-vietnamese-wght-normal-pcuEjCY6.woff2","assets/index-Bf_0i1t-.js","assets/index-BpykoKbq.css","favicon.svg","icon-192.png","icon-512.png","icon-apple.png","icon-maskable.png","manifest.webmanifest"]
+const VERSION = "9a59509c4530"
 const PREFIX = 'video-editor-'
 const CACHE = PREFIX + VERSION
 const PAGE = './'
