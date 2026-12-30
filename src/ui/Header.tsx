@@ -33,10 +33,10 @@ export function Header() {
         {(close) => <Projects close={close} />}
       </Menu>
       <span className="push" />
-      <button type="button" className="tool" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}>
+      <button type="button" className="tool undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}>
         <Undo2 />
       </button>
-      <button type="button" className="tool" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}>
+      <button type="button" className="tool redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}>
         <Redo2 />
       </button>
       <Menu label="Settings" align="right" trigger={<><AspectShape aspect={aspect} /><b>{aspect}</b></>}>

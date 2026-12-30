@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import * as editor from '../editor/store'
 import { useEditor } from '../editor/store'
 import {
@@ -7,6 +7,7 @@ import {
 import { ClipPicture } from './ClipPicture'
 import { drag, dragKey } from './drag'
 import { formatTime } from './format'
+import { glideNext, useSlide } from './slide'
 import { useSize } from './useSize'
 import { setViewWidth } from './viewWidth'
 import { PAD, toAmount, toZoom, useZoom } from './zoomScale'
@@ -34,8 +35,15 @@ export function Timeline() {
     if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
   }, [height])
   useKeepPlayheadVisible(scroller, zoom)
-  useWheelZoom(scroller, zoom, fit)
-  usePinchZoom(scroller, zoom, fit)
+  /** Where to scroll once the new scale is on the page. */
+  const aim = useRef<number | null>(null)
+  useWheelZoom(scroller, zoom, fit, aim)
+  usePinchZoom(scroller, zoom, fit, aim)
+  useLayoutEffect(() => {
+    if (aim.current !== null) scroller.current!.scrollLeft = aim.current
+    aim.current = null
+  })
+  const hold = useSlide(scroller, clips, zoom)
 
   const timeAt = (clientX: number) => {
     const element = scroller.current!
@@ -63,11 +71,16 @@ export function Timeline() {
   }
 
   /** While dragging, keep the scale still even if the project grows or shrinks. */
-  const holdZoom = () => {
+  const holdClip = (id: string, trimming: boolean) => {
     const before = useEditor.getState().zoom
     return {
-      onStart: () => editor.setZoom(zoom),
+      onStart: () => {
+        hold({ id, trimming })
+        editor.setZoom(zoom)
+      },
       onEnd: () => {
+        hold(null)
+        glideNext()
         setSnapAt(null)
         editor.setZoom(before)
         editor.finishDrag()
@@ -87,7 +100,7 @@ export function Timeline() {
     const grabbed = timeAt(event.clientX) - clip.start
     const key = dragKey()
     drag(event, {
-      ...holdZoom(),
+      ...holdClip(clip.id, false),
       onMove: (move, _, dy) => {
         scrollAtEdges(scroller.current!, move.clientX)
         const pointer = timeAt(move.clientX)
@@ -114,7 +127,7 @@ export function Timeline() {
     const grabbed = timeAt(event.clientX) - (edge === 'start' ? clip.start : endOf(clip))
     const key = dragKey()
     drag(event, {
-      ...holdZoom(),
+      ...holdClip(clip.id, true),
       onMove: (move) => {
         const raw = timeAt(move.clientX) - grabbed
         const trimmed = trimClip(original, clip.id, edge, raw + snap([raw]), limit)
@@ -142,13 +155,13 @@ export function Timeline() {
       <div className="lanes" style={{ width: Math.max(width, duration * zoom + PAD * 2), '--rows': `${tracks * ROW + soundHeight}px`, '--clip': `${ROW - 4}px` } as CSSProperties}>
         <div className="ruler" onPointerDown={scrub}>
           {marks.map((time) => (
-            <span key={time} style={{ left: PAD + time * zoom }}>{step < 1 ? time.toFixed(1) : formatTime(time, false)}</span>
+            <span key={time} data-slide={`mark ${time}`} style={{ left: PAD + time * zoom }}>{step < 1 ? time.toFixed(1) : formatTime(time, false)}</span>
           ))}
         </div>
         <div className="rows" onPointerDown={(event) => { editor.select(null); if (event.pointerType !== 'touch') scrub(event) }}>
-          {findGaps(clips).map((gap) => (
+          {findGaps(clips).map((gap, i) => (
             <button
-              key={gap.start}
+              key={i}
               type="button"
               className="gap"
               title="Close this gap"
@@ -174,7 +187,7 @@ export function Timeline() {
 function Playhead({ zoom, onPointerDown }: { zoom: number; onPointerDown: (event: PointerEvent) => void }) {
   const time = useEditor((s) => s.time)
   return (
-    <div className="playhead" style={{ transform: `translateX(${PAD + time * zoom}px)` }}>
+    <div className="playhead" data-slide="playhead" style={{ transform: `translateX(${PAD + time * zoom}px)` }}>
       <i onPointerDown={onPointerDown} />
     </div>
   )
@@ -204,6 +217,7 @@ function ClipBlock({ clip, blend, zoom, bottom, onMove, onTrim }: BlockProps) {
       aria-pressed={selected}
       aria-label={`${name}, ${formatTime(clip.start)} to ${formatTime(endOf(clip))}`}
       data-kind={clip.kind}
+      data-slide={clip.id}
       style={{
         left: PAD + clip.start * zoom,
         width,
@@ -249,7 +263,7 @@ function useKeepPlayheadVisible(scroller: RefObject<HTMLDivElement | null>, zoom
 }
 
 /** Ctrl + wheel, or a trackpad pinch, zooms around the pointer. */
-function useWheelZoom(scroller: RefObject<HTMLDivElement | null>, zoom: number, fit: number) {
+function useWheelZoom(scroller: RefObject<HTMLDivElement | null>, zoom: number, fit: number, aim: RefObject<number | null>) {
   useEffect(() => {
     const element = scroller.current
     if (!element) return
@@ -260,16 +274,18 @@ function useWheelZoom(scroller: RefObject<HTMLDivElement | null>, zoom: number, 
       const next = toZoom(amount, fit)
       const x = event.clientX - element.getBoundingClientRect().left
       const time = (x + element.scrollLeft - PAD) / zoom
+      // The notches of a mouse wheel are far apart. A trackpad already moves evenly.
+      if (Math.abs(event.deltaY) >= 50) glideNext()
+      aim.current = PAD + time * next - x
       editor.setZoom(amount < 0.01 ? null : next)
-      requestAnimationFrame(() => (element.scrollLeft = PAD + time * next - x))
     }
     element.addEventListener('wheel', onWheel, { passive: false })
     return () => element.removeEventListener('wheel', onWheel)
-  }, [scroller, zoom, fit])
+  }, [scroller, zoom, fit, aim])
 }
 
 /** Two fingers zoom, keeping the moment between them in place. */
-function usePinchZoom(scroller: RefObject<HTMLDivElement | null>, zoom: number, fit: number) {
+function usePinchZoom(scroller: RefObject<HTMLDivElement | null>, zoom: number, fit: number, aim: RefObject<number | null>) {
   const latest = useRef({ zoom, fit })
   useEffect(() => {
     latest.current = { zoom, fit }
@@ -293,9 +309,8 @@ function usePinchZoom(scroller: RefObject<HTMLDivElement | null>, zoom: number, 
       const { spread, x } = measure(event)
       const amount = Math.min(1, Math.max(0, toAmount((pinch.zoom * spread) / pinch.spread, latest.current.fit)))
       const next = toZoom(amount, latest.current.fit)
-      const left = PAD + pinch.time * next - x
+      aim.current = PAD + pinch.time * next - x
       editor.setZoom(amount < 0.01 ? null : next)
-      requestAnimationFrame(() => (element.scrollLeft = left))
     }
     const onEnd = () => (pinch = null)
     element.addEventListener('touchstart', onStart, { passive: true })
@@ -308,5 +323,5 @@ function usePinchZoom(scroller: RefObject<HTMLDivElement | null>, zoom: number, 
       element.removeEventListener('touchend', onEnd)
       element.removeEventListener('touchcancel', onEnd)
     }
-  }, [scroller])
+  }, [scroller, aim])
 }
